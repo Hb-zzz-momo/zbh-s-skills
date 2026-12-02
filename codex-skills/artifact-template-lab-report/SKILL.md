@@ -49,6 +49,8 @@ Web课程按[全部教师踩分点与注释规则](C:/Users/zbh/.agents/skills/c
 
 ## 验收
 
+最终答复按[交付核验结果](C:/Users/zbh/.agents/skills/course/course-lab-workflow-zh/references/independent-report-review.md#交付答复必须展示的核验结果)列明主代理逐检查点自评与独立复核；按[AI声明定位规则](C:/Users/zbh/.agents/skills/course/course-lab-workflow-zh/references/report-evidence.md#83-ai披露与位置清单每次报告交付必做)直接给出最终报告的声明位置及相应预览入口。
+
 成稿后重新打开完整原教程，按原编号逐项反查代码、真实结果/日志、截图或有依据的例外、正文章节/页码和最终包；独立确认图中规则与判据，正文自检、两个校验器一致或零异常不能证明符合题目。
 
 1. 从已核实的当前课程模板比对固定栏目与结构。确认无固定母版时，检查已有格式要求与渲染，分别记录模板项的适用状态。不要把历史参考件的七章硬套进 Web 报告。
