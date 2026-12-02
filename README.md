@@ -99,7 +99,6 @@
 
 | # | Skill | Lines | Description |
 |---|-------|-------|-------------|
-| 37 | `agent-wait-monitor-zh` | 85 | Agent 后台监控协议技能：用于长时间任务的后台启动、wait 轮询、进度文件监控、日志监控、卡死判定、自动续跑、失败重试、最终收口和无人值守实验托管 |
 | 38 | `artifact-curator-zh` | 182 | 产物归档与任务收尾清理：识别重复/过时产物，验收后按精确清单清理本轮临时文件和已核验副本，保留最终交付、复现依赖及关键证据。用于实验结束磁盘瘦身、版本过多、产物索引及 skill-outputs 迁移；不作全盘垃圾清理。 |
 
 ### 全局学习复盘
@@ -189,7 +188,6 @@
 - **软著, 软件著作权, 软著申请, 申请表信息, 操作手册, 用户手册, 源码鉴别材料, 前30页, 后30页, 源程序量, 软著材料审计。代码和功能必须来自用户确认的真实项目，主要交付物为证据 JSON、草稿、正式资料与校验报告。不适用于与软著无关的普通项目开发，也不单独承担从零项目开发** -> `software-copyright-zh`
 
 ### 长任务与产物管理
-- **后台监控、agent wait、长任务、无人值守、watchdog、自动续跑、卡死恢复、进度轮询、MATLAB长任务、Python长任务、PowerShell后台任务、manifest、checkpoint、结果文件监控** -> `agent-wait-monitor-zh`
 - **项目产物整理、历史目录兼容、过时候选、artifact index** -> `artifact-curator-zh`
 
 ### 全局学习复盘
@@ -363,11 +361,6 @@ All skills support:
     SKILL.md
   learning/project-docs-knowledge-log-zh/
     agents/
-    SKILL.md
-  ops/agent-wait-monitor-zh/
-    agents/
-    assets/
-    references/
     SKILL.md
   ops/artifact-curator-zh/
     agents/

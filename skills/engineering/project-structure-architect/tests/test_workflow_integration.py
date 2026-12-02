@@ -44,7 +44,6 @@ REQUIRED = {
     "info-evidence-chain-zh",
     "knowledge-digest-zh",
     "project-docs-knowledge-log-zh",
-    "agent-wait-monitor-zh",
     "artifact-curator-zh",
     "ppt-data-storytelling-zh",
     "ppt-reference-library-zh",

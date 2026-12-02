@@ -1,8 +1,13 @@
 """Executable PPT workflow state machine with hard stage gates."""
 from __future__ import annotations
-import argparse, json
+import argparse
+import hashlib
+from io import BytesIO
+import json
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile
 
 STAGES=("intake","evidence","narrative","slide-contract","visual-system","vertical-slice","full-build","render-qa","fix-loop","ship")
 MODES=("planning-only","from-scratch","from-template","edit-existing")
@@ -21,18 +26,107 @@ REQUIRED={
 def state_path(project): return project/"workflow-state.json"
 def load(project): return json.loads(state_path(project).read_text(encoding="utf-8"))
 def save(project,state): state["updated_at"]=datetime.now(timezone.utc).isoformat(); state_path(project).write_text(json.dumps(state,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
-def review_passed(path):
+SLICE_CHECKS = (
+    "theme_fit", "typography", "visual_motif", "information_density",
+    "chart_readability", "template_feel",
+)
+QA_REPORT = "qa/pass2/qa-report.md"
+
+
+def slide_count(pptx_bytes):
+    with ZipFile(BytesIO(pptx_bytes)) as pptx:
+        presentation = ET.fromstring(pptx.read("ppt/presentation.xml"))
+    return len(presentation.findall("./{*}sldIdLst/{*}sldId"))
+
+
+def identifiers(values):
+    return isinstance(values, list) and all(
+        isinstance(value, str) and bool(value) and value == value.strip() for value in values
+    )
+
+
+def slice_problem(project):
     try:
-        d=json.loads(path.read_text(encoding="utf-8")); return bool(d.get("approved")) and all(d.get("checks",{}).values())
-    except Exception: return False
-def qa_passed(path):
-    try: return "结论：**PASS**" in path.read_text(encoding="utf-8")
-    except Exception: return False
-def gate(project,target):
-    missing=[p for p in REQUIRED.get(target,()) if not (project/p).is_file()]
-    if target=="full-build" and not review_passed(project/"slice/manual-review.json"): missing.append("vertical-slice manual review approval")
-    if target=="ship" and not qa_passed(project/"qa/pass2/qa-report.md"): missing.append("qa/pass2/qa-report.md must contain PASS")
+        review = json.loads((project / "slice/manual-review.json").read_text(encoding="utf-8"))
+        slides = json.loads((project / "slide-spec.json").read_text(encoding="utf-8"))["slides"]
+        slice_bytes = (project / "slice/presentation-slice.pptx").read_bytes()
+        actual_count = slide_count(slice_bytes)
+        slice_sha = hashlib.sha256(slice_bytes).hexdigest()
+    except (ValueError, OSError, KeyError, TypeError, BadZipFile, ET.ParseError) as error:
+        return f"cannot read slide specification, slice PPTX or manual review: {error}"
+
+    if not isinstance(review, dict):
+        return "manual-review.json must be an object"
+    reviewer = review.get("reviewer")
+    if review.get("approved") is not True or not isinstance(reviewer, str) or not reviewer.strip():
+        return "explicit approval and reviewer required"
+    if review.get("pptx_sha256") != slice_sha:
+        return "review does not match the slice PPTX SHA-256"
+    checks = review.get("checks")
+    if not isinstance(checks, dict) or any(checks.get(key) is not True for key in SLICE_CHECKS):
+        return "required visual checks have not all passed"
+    if any(result is not True for result in checks.values()):
+        return "a recorded visual check did not pass"
+
+    if not isinstance(slides, list) or not slides or any(not isinstance(slide, dict) for slide in slides):
+        return "slide-spec.json must contain the slide list"
+    slide_ids = [slide.get("slide_id") for slide in slides]
+    if not identifiers(slide_ids) or len(set(slide_ids)) != len(slide_ids):
+        return "slide-spec.json must contain unique, non-empty slide IDs"
+    families = {}
+    for slide in slides:
+        risk_families = slide.get("risk_families")
+        if not identifiers(risk_families):
+            return f"record the applicable risk families for {slide['slide_id']} (empty list if checked and none apply)"
+        for family in risk_families:
+            families.setdefault(family, set()).add(slide["slide_id"])
+    sampled = review.get("sampled_slide_ids")
+    if not identifiers(sampled) or len(set(sampled)) != len(sampled) or not set(sampled) <= set(slide_ids):
+        return "sampled_slide_ids must be distinct IDs from slide-spec.json"
+    if len(sampled) != actual_count or actual_count < min(3, len(slides)):
+        return "sampled_slide_ids must cover every physical slide and satisfy the minimum sample size"
+    representatives = review.get("risk_family_slides")
+    if not isinstance(representatives, dict) or representatives.keys() != families.keys():
+        return "representative slide IDs required for all declared risk families"
+    for family, slide_id in representatives.items():
+        if not isinstance(slide_id, str) or slide_id not in families[family] or slide_id not in sampled:
+            return f"risk family {family} must map to an actual sample declared for that family"
+    return None
+
+
+def final_qa_problem(project, expected_files=None):
+    try:
+        report = (project / QA_REPORT).read_bytes()
+        lines = report.decode("utf-8").splitlines()
+        pptx_sha = hashlib.sha256((project / "presentation.pptx").read_bytes()).hexdigest()
+    except (OSError, UnicodeError) as error:
+        return f"cannot read final QA or PPTX: {error}"
+
+    if expected_files is not None and (
+        expected_files.get(QA_REPORT) != hashlib.sha256(report).hexdigest()
+        or expected_files.get("presentation.pptx") != pptx_sha
+    ):
+        return "final QA or PPTX changed during delivery validation"
+    if lines[:3] != ["# PPT QA 报告", "", "- 结论：**PASS**"]:
+        return "final QA must have PASS in the canonical report header"
+    if len(lines) < 4 or lines[3] != f"- PPTX SHA-256: `{pptx_sha}`":
+        return "final QA must match presentation.pptx SHA-256"
+    return None
+
+
+def gate(project, target):
+    missing = [p for p in REQUIRED.get(target, ()) if not (project / p).is_file()]
+    if target == "full-build":
+        issue = slice_problem(project)
+        if issue:
+            missing.append(f"vertical-slice: {issue}")
+    if target == "ship":
+        issue = final_qa_problem(project)
+        if issue:
+            missing.append(f"{QA_REPORT}: {issue}")
     return missing
+
+
 def init(a):
     a.project.mkdir(parents=True,exist_ok=True)
     if state_path(a.project).exists(): raise SystemExit("workflow-state.json already exists")

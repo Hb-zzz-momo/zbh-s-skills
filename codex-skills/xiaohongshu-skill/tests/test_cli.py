@@ -212,3 +212,12 @@ class TestCLICreatorLogin:
             exit_code = main()
         assert exit_code == 0
         assert mock_check_creator_login.call_args.kwargs["headless"] is False
+
+
+
+def test_comment_exit_codes_distinguish_unknown_receipt():
+    from scripts.__main__ import _comment_exit_code
+
+    assert _comment_exit_code({"status": "success"}) == 0
+    assert _comment_exit_code({"status": "error"}) == 1
+    assert _comment_exit_code({"status": "submitted_unconfirmed"}) == 2

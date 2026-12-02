@@ -12,10 +12,14 @@ deliverable/
 ├── slide-spec.json
 ├── PRESENTATION_DESIGN.md
 └── qa/
-    ├── slides/
-    ├── montage.png
-    ├── qa-report.md
-    └── fix-log.md
+    ├── pass1/
+    │   └── qa-report.md
+    ├── fix-log.md
+    └── pass2/
+        ├── render/
+        │   └── slides/
+        ├── montage.png
+        └── qa-report.md
 ```
 
 ## Ship Gate
@@ -25,6 +29,7 @@ deliverable/
 - [ ] 所有来源编号可追溯，示例数据已醒目标记。
 - [ ] 没有占位文本、越界元素、明显遮挡或不可读图表。
 - [ ] 已记录首次问题、实际修复和复验结果。
+- [ ] `qa/pass2/qa-report.md` 由 QA 汇总脚本生成，报告头只有一个正式结论字段及同轮 PPTX 指纹。交付检查使用该报告和可读取的 `workflow-state.json`。
 - [ ] 模板编辑任务保留原稿，交付文件名不同。
 - [ ] 交付说明包含剩余风险和机器依赖。
 

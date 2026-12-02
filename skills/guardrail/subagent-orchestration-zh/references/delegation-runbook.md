@@ -52,7 +52,7 @@
 | 科研多候选 | `research-skill-flow-zh` |
 | 科研实验执行 | `research-experiment-ops-zh` |
 | 结果或论文 claim | `decisive-result-audit-zh` / `paper-writing-zh` |
-| 长任务运行 | `agent-wait-monitor-zh` |
+| 长任务运行 | 当前会话等待与状态工具，按领域记录实际进度 |
 
 ### Step 3: 关键路径拆分
 

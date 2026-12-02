@@ -59,7 +59,7 @@
 | 信息调研 | 查资料、证据链、来源核验 | `info-evidence-chain-zh` |
 | PPT 汇报 | 路演、课程汇报、答辩、生成或修改可编辑 PPTX、模板编辑、渲染验收 | `ppt-workflow-orchestrator-zh` |
 | 软著 | 真实项目准备度、申请字段、用户手册、真实截图、源码鉴别材料、已有材料审计与提交前校验 | `software-copyright-zh` |
-| 长任务 | 后台任务、轮询、卡死恢复、manifest | `agent-wait-monitor-zh` |
+| 长任务 | 跟进运行、核对进度和结果 | 当前会话的等待和状态工具 |
 | 项目/活动结束沉淀 | 按真实业务内容和用途整理成品/源稿/历史，裁定版本差异，可恢复迁移与独立盲找；不能只换outputs位置 | `project-closeout-zh`（用户技能） |
 | 产物整理 | 按主题盘点版本角色、保护独立恢复备份、日志与旧产物受限清理；旧 skill-outputs 仅兼容读取，整个项目结束整理转上行 | `artifact-curator-zh` |
 | 磁盘空间清理与迁移 | 磁盘实占盘点、系统与应用缓存、软件卸载、跨盘或服务器迁移、验证本机用法和释放量 | `storage-cleanup-zh` |
@@ -89,7 +89,7 @@
 | 页面必须真实可用或需要视觉设计验收 | `web-design-workflow-zh`, `frontend-ui-engineering`, `browser-testing-with-devtools` |
 | 设计、展示、图表或提示系统需要动态外部案例 | 在对应领域工作流的设计前节点追加 `contextual-reference-router` |
 | 性能是目标或存在回归 | `performance-optimization` |
-| 任务会长时间运行 | `agent-wait-monitor-zh` |
+| 任务会长时间运行 | 用当前会话等待与状态工具核对真实进度 |
 | 用户明确要求 subagent、`/sub`、并行委派或多代理 | `subagent-orchestration-zh` |
 | 需要质量评价、候选比较或交付验收 | `multi-agent-evaluation-zh`；按持续授权真实分离执行与评价，本次禁用优先 |
 | 需要沉淀给下一任 AI | `project-handoff-zh`, `documentation-and-adrs` |
@@ -209,7 +209,7 @@
 
 ### 科研实验
 
-`research-experiment-ops-zh`、`agent-wait-monitor-zh`、`artifact-curator-zh`
+`research-experiment-ops-zh`、`artifact-curator-zh`
 
 默认执行方式：smoke/dev/formal 分阶段；检查 raw、summary、metric、seed、配置一致性；固定计划触发 `plan-faithful-execution-zh`，formal、冻结版本或论文 claim 触发 `decisive-result-audit-zh`。
 
@@ -286,7 +286,7 @@
 
 ### 长时间实验或后台任务
 
-`agent-wait-monitor-zh`、`artifact-curator-zh`
+用当前会话的等待和状态工具跟进真实进程、日志和产物。产物整理按需用 `artifact-curator-zh`。
 
 默认执行方式：后台启动、进度文件、日志轮询、卡死判断、结果归档。
 

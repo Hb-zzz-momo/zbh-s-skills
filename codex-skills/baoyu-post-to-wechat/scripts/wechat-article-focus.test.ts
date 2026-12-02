@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -55,4 +57,47 @@ test("browser article waits for a saved draft appmsgid before reporting success"
   assert.match(articleScript, /waitForDraftSaved/);
   assert.match(articleScript, /appmsgid/);
   assert.doesNotMatch(articleScript, /Waiting for save confirmation/);
+});
+
+
+test("article preview stops before account I/O and explicit draft save reaches it", (t) => {
+  const fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), "wechat-preview-offline-"));
+  const html = '<title>Local fixture</title><p>Preview only</p>';
+  const files = {
+    "preview fixture.html": html,
+    "wechat-article.ts": articleScript,
+    "cdp.ts": `
+      export function findExistingChromeDebugPort() { throw new Error("CDP boundary reached"); }
+      export { findExistingChromeDebugPort as launchChrome, findExistingChromeDebugPort as tryConnectExisting };
+      export { findExistingChromeDebugPort as getPageSession, findExistingChromeDebugPort as waitForNewTab };
+      export { findExistingChromeDebugPort as clickElement, findExistingChromeDebugPort as typeText };
+      export { findExistingChromeDebugPort as evaluate, findExistingChromeDebugPort as sleep };
+      export { findExistingChromeDebugPort as getAccountProfileDir };
+    `,
+    "wechat-extend-config.ts": "export const loadWechatExtendConfig = () => null; export const resolveAccount = () => ({});",
+    "wechat-image-processor.ts": "export function prepareWechatBodyImageUpload() { throw new Error('upload boundary reached'); }",
+  };
+  for (const [name, data] of Object.entries(files)) {
+    fs.writeFileSync(path.join(fixtureDir, name), data);
+  }
+  t.after(() => {
+    for (const name of Object.keys(files)) fs.unlinkSync(path.join(fixtureDir, name));
+    fs.rmdirSync(fixtureDir);
+  });
+
+  const source = path.join(fixtureDir, "preview fixture.html");
+  const args = [path.join(fixtureDir, "wechat-article.ts"), "--html", source];
+  const options = { cwd: fixtureDir, encoding: "utf-8", timeout: 5000 } as const;
+  const preview = spawnSync(process.execPath, args, options);
+  assert.equal(preview.status, 0, preview.stderr);
+  const result = JSON.parse(preview.stdout.trim().split(/\r?\n/).at(-1)!);
+  assert.equal(result.status, "preview");
+  assert.equal(result.previewPath, source);
+  assert.equal(result.title, "Local fixture");
+  assert.equal(fs.readFileSync(source, "utf-8"), html);
+
+  const draft = spawnSync(process.execPath, [...args, "--submit"], options);
+  assert.equal(draft.status, 1);
+  assert.match(draft.stderr, /CDP boundary reached/);
+  assert.doesNotMatch(draft.stdout, /draft_saved/);
 });

@@ -106,7 +106,6 @@
 
 | # | Skill | Lines | Description |
 |---|-------|-------|-------------|
-| 41 | `agent-wait-monitor-zh` | 116 | Agent 后台监控协议技能：用于长时间任务的后台启动、wait 轮询、进度文件监控、日志监控、卡死判定、自动续跑、失败重试、最终收口和无人值守实验托管；并支持为运行中的项目/实验另开独立监控窗口（第二窗口），定时按原编号顺序播报已完成/未完成、人工与 AI 执行归属、待人工清单和完成准确性 |
 | 42 | `artifact-curator-zh` | 194 | 按主题盘点文件及版本角色，保护编辑稿、发布快照、历史版本、并列用途与独立恢复备份；验收后按精确清单清理本轮临时文件和已核验副本。用于文件盘点、版本过多和实验收尾；不作全盘垃圾清理 |
 | 43 | `diagnose-ssh-proxy` | 81 | 排查 Windows 到 Linux 的 SSH 登录失败、正确密码无法登录、私钥选择或权限错误、VS Code Remote SSH 连接异常、反向转发冲突，以及远程 Codex CLI 的代理和登录问题。用于远程 10801 经 SSH 接入本地 7890 的配置、修复、验证和小白工作流教学 |
 
@@ -217,7 +216,6 @@
 - **软著, 软件著作权, 软著申请, 申请表信息, 操作手册, 用户手册, 源码鉴别材料, 前30页, 后30页, 源程序量, 软著材料审计。代码和功能必须来自用户确认的真实项目，主要交付物为证据 JSON、草稿、正式资料与校验报告。不适用于与软著无关的普通项目开发，也不单独承担从零项目开发** -> `software-copyright-zh`
 
 ### 运维排错与产物管理
-- **后台监控、监控窗口、第二窗口、实时监测、定时播报、进度播报、完成度、待人工清单、执行归属、agent wait、长任务、无人值守、watchdog、自动续跑、卡死恢复、进度轮询、MATLAB长任务、Python长任务、PowerShell后台任务、manifest、checkpoint、结果文件监控** -> `agent-wait-monitor-zh`
 - **SSH登录失败、免密配置、远程10801转发本地7890、VS Code代理、Codex远程安装和小白排错教学** -> `diagnose-ssh-proxy`
 
 ### 全局学习复盘
@@ -467,11 +465,6 @@ All skills support:
     SKILL.md
   opencli-usage/
     .opencli-managed.json
-    SKILL.md
-  ops/agent-wait-monitor-zh/
-    agents/
-    assets/
-    references/
     SKILL.md
   ops/artifact-curator-zh/
     agents/

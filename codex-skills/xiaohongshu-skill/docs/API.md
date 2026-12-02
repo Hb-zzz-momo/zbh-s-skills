@@ -44,6 +44,8 @@ python -m scripts reply <feed_id> <xsec_token> --comment-id=<cid> --reply-user-i
 python -m scripts reply-notification --content="内容" --index=0
 ```
 
+三种命令均只点击一次发送。退出码 `0` 对应 `success`，`1` 对应 `error`，`2` 对应 `submitted_unconfirmed`。结果待核时应先只读确认原目标上的新评论或回复，不能自动重发。
+
 ## 点赞 & 收藏
 
 ```bash

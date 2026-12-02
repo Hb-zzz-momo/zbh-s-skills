@@ -60,17 +60,19 @@ python scripts/check_office_layout.py presentation.pptx --output qa/pass1/office
 
 ## Step 3：记录与修复
 
-按 `references/qa-severity-levels.md` 记录 slide、严重度、问题、证据、修复动作与责任源文件。修复源代码或模板映射，不在导出的 PDF/图片上打补丁。
+按 `references/qa-severity-levels.md` 把页码、严重度、问题、证据和修复动作记录在 `qa/fix-log.md`。修复源代码或模板映射，不在导出的 PDF/图片上打补丁。
 
 ## Step 4：复验
 
-对修复后的新 PPTX 重复完整命令。受影响页需逐页比较，全套需 Montage 回归。用 `build_qa_report.py` 汇总 pass1 与 pass2：
+对修复后的新 PPTX 重跑 Step 2，将所有输出路径中的 `pass1` 换成 `pass2`。其中 `make_montage.py` 生成 `qa/pass2/montage.png`。逐页比较受影响页，再查全套预览。人工检查后用以下命令生成第二轮正式报告。第一轮同理，将路径中的 `pass2` 改成 `pass1` 并省略 `--previous`，得到 `qa/pass1/qa-report.md`。机器生成的两份草稿先留在各轮目录，再把结果补入实际修复记录 `qa/fix-log.md`。
 
 ```powershell
-python scripts/build_qa_report.py --render qa/pass2/render/render-manifest.json --text qa/pass2/text.json --geometry qa/pass2/geometry.json --images qa/pass2/images.json --extra qa/pass2/charts.json --extra qa/pass2/contrast.json --extra qa/pass2/office-layout.json --manual-review qa/pass2/manual-review.json --previous qa/pass1/geometry.json --output qa/qa-report.md --fix-log qa/fix-log.md
+python scripts/build_qa_report.py --render qa/pass2/render/render-manifest.json --text qa/pass2/text.json --geometry qa/pass2/geometry.json --images qa/pass2/images.json --extra qa/pass2/charts.json --extra qa/pass2/contrast.json --extra qa/pass2/office-layout.json --manual-review qa/pass2/manual-review.json --previous qa/pass1/geometry.json --output qa/pass2/qa-report.md --fix-log qa/pass2/fix-log.md
 ```
 
-没有符合 `assets/manual-review-template.json` 的人工复核记录时，汇总结论最多为 `CAUTION`，脚本返回非零；不得用未勾选的 Markdown 清单冒充人工验收。
+在实际检查后按 [人工复核模板](assets/manual-review-template.json) 填审核人、`approved` 及本轮渲染清单的 `source_sha256`。其中 `pptx_sha256` 是经过审核的 PPTX 指纹，供交付比对。各项用 JSON 布尔值，`true` 表示已检查并通过，确认页面没有对应元素时可在 `notes` 解释后记为通过。`false` 表示检查发现失败，`null` 表示还未完成。检查箭头、密集容器及高风险版式覆盖后，按实际证据分别填结果。旧渲染清单缺指纹时，重新渲染并核对当前文件后再填写。
+
+任一必检项确认失败或自动检查证据无法读取时，汇总结论为 `BLOCK`。人工检查未完成、未批准或指纹对应不上时，最多为 `CAUTION`。这两种状态都返回非零。正式交付读取生成报告头中的结论和 PPTX 指纹，修复后重新生成该报告。
 
 ## Ship Gate
 

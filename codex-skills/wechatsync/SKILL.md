@@ -44,7 +44,7 @@ Before running any command, confirm the user has completed the prerequisites. Do
 
 ```bash
 wechatsync sync article.md -p juejin              # single platform
-wechatsync sync article.md -p juejin,zhihu,csdn   # multiple platforms
+wechatsync sync article.md -p zhihu               # another platform, separate call
 wechatsync sync article.md -p juejin -t "Title"   # custom title
 wechatsync sync article.md -p juejin --cover ./cover.png  # cover image
 wechatsync sync article.md -p juejin --dry-run     # preview only
@@ -116,10 +116,10 @@ zhihu, juejin, csdn, jianshu, toutiao, douyin, weibo, bilibili, xiaohongshu, bai
 
 ## Workflow
 
-1. Confirm prerequisites are installed (ask user if unsure)
-2. Check login: `wechatsync platforms --auth`
-3. Sync: `wechatsync sync <file> -p <platform1>,<platform2>`
-4. Report results with draft URLs
+1. Resolve the target account and platforms from the current request. Check prerequisites and logins with `wechatsync platforms --auth`.
+2. For each authorized platform, run one `wechatsync sync <file> -p <platform>` call. Record its result and draft URL. If a write result is unknown, open that platform's drafts to read back the result before deciding whether to retry.
+3. Open each available draft in its platform editor. Check the actual account, title, body formatting, code, images and required cover against the prepared article and the platform rules above. Record verification per platform. Only report a saved draft after a successful write receipt or editor readback. When the write succeeded but the editor is unavailable, record its format as unverified.
+4. If formal publishing is in scope, verify each target editor's body and cover before its authorized publish action. Report draft creation, format verification and publication as separate outcomes.
 
 Example prompts:
 - "Sync this article to Juejin and Zhihu"

@@ -90,8 +90,7 @@ formal、freeze、论文 claim 必须回到 `decisive-result-audit-zh`。
 
 ### 长任务
 
-`agent-wait-monitor-zh` 管后台进程、日志、进度文件、卡死判断和续跑。  
-本 skill 只管多代理分工，不替代 wait/monitor。
+用当前会话的等待工具跟进代理，用任务实际进程、日志和产物核对后台工作。需要恢复时先确认原运行状态与领域重试条件，再决定是否续跑。
 
 ## 调度流程
 

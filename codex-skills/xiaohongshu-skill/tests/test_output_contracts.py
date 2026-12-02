@@ -81,3 +81,11 @@ def test_creator_login_contracts_are_registered():
     check_creator_login = get_output_contract("check-creator-login")
     assert check_creator_login.name == "check_creator_login.status"
     assert set(check_creator_login.required_fields) == {"is_logged_in"}
+
+
+def test_comment_contracts_describe_unknown_receipts():
+    for command in ("comment", "reply", "reply-notification"):
+        contract = get_output_contract(command)
+        assert "submitted_unconfirmed" in contract.notes
+        assert "exit code 2" in contract.notes
+        assert "readback" in contract.notes

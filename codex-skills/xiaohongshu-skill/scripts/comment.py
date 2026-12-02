@@ -187,60 +187,33 @@ class CommentAction:
         print(f"未找到评论 {comment_id}（已滚动 {max_attempts} 次）", file=sys.stderr)
         return None
 
-    def _type_and_submit(self, content: str, max_retries: int = 1) -> bool:
-        """在评论输入框中输入文字并提交（人性化延迟 + 失败重试）"""
-        for attempt in range(max_retries + 1):
-            if attempt > 0:
-                print(f"重试 _type_and_submit（第 {attempt + 1}/{max_retries + 1} 次）...", file=sys.stderr)
-                time.sleep(random.uniform(2, 4))
+    def _type_and_submit(self, content: str) -> str:
+        """输入评论并最多点击一次发送，保留结果未知状态。"""
+        page = self.client.page
+        try:
+            input_trigger = page.locator('div.input-box div.content-edit span')
+            input_trigger.first.click()
+            time.sleep(0.5)
+            input_el = page.locator('div.input-box div.content-edit p.content-input')
+            input_el.first.click()
+            time.sleep(0.3)
+            typing_delay = random.randint(TYPING_DELAY_MIN, TYPING_DELAY_MAX)
+            page.keyboard.type(content, delay=typing_delay)
+            time.sleep(random.uniform(PRE_SUBMIT_DELAY_MIN, PRE_SUBMIT_DELAY_MAX))
+            submit_button = page.locator('div.bottom button.submit').first
+        except Exception as error:
+            print(f"评论尚未发送: {error}", file=sys.stderr)
+            return "error"
 
-            page = self.client.page
+        try:
+            submit_button.click()
+        except Exception as error:
+            # 点击可能已经派发。评论区暂时看不到同样的内容也不足以证明未发出。
+            print(f"评论发送回执未确认: {error}", file=sys.stderr)
+            return "submitted_unconfirmed"
 
-            # 点击评论输入框激活（span 占位符）
-            try:
-                input_trigger = page.locator('div.input-box div.content-edit span')
-                input_trigger.first.click()
-                time.sleep(0.5)
-            except Exception as e:
-                print(f"点击评论输入框失败: {e}", file=sys.stderr)
-                if attempt < max_retries:
-                    continue
-                return False
-
-            # 在 contenteditable 的 p 元素中输入文字（人性化随机延迟）
-            try:
-                input_el = page.locator('div.input-box div.content-edit p.content-input')
-                input_el.first.click()
-                time.sleep(0.3)
-                typing_delay = random.randint(TYPING_DELAY_MIN, TYPING_DELAY_MAX)
-                page.keyboard.type(content, delay=typing_delay)
-                # 提交前随机等待，模拟人类检查
-                pre_wait = random.uniform(PRE_SUBMIT_DELAY_MIN, PRE_SUBMIT_DELAY_MAX)
-                time.sleep(pre_wait)
-            except Exception as e:
-                print(f"输入评论内容失败: {e}", file=sys.stderr)
-                if attempt < max_retries:
-                    continue
-                return False
-
-            # 点击发送按钮
-            try:
-                submit_btn = page.locator('div.bottom button.submit')
-                submit_btn.first.click()
-                time.sleep(1.5)
-            except Exception as e:
-                print(f"点击发送按钮失败: {e}", file=sys.stderr)
-                if attempt < max_retries:
-                    continue
-                return False
-
-            # 检查是否触发频率限制
-            if self._check_rate_limit():
-                return False
-
-            return True
-
-        return False
+        time.sleep(1.5)
+        return "error" if self._check_rate_limit() else "success"
 
     def post_comment(
         self,
@@ -279,9 +252,9 @@ class CommentAction:
         }""")
         time.sleep(1)
 
-        success = self._type_and_submit(content)
+        status = self._type_and_submit(content)
 
-        if success:
+        if status == "success":
             print("评论发送成功", file=sys.stderr)
             # 提交后冷却（one-send-per-turn 理念）
             cooldown = random.uniform(POST_SUBMIT_COOLDOWN_MIN, POST_SUBMIT_COOLDOWN_MAX)
@@ -295,10 +268,14 @@ class CommentAction:
             }
         else:
             return {
-                "status": "error",
+                "status": status,
                 "feed_id": feed_id,
                 "content": content,
-                "message": "评论发送失败",
+                "message": (
+                    "发送结果未确认，请在原笔记评论区只读核对本账号的评论，禁止自动重发"
+                    if status == "submitted_unconfirmed"
+                    else "评论发送失败"
+                ),
             }
 
     def reply_to_comment(
@@ -365,9 +342,9 @@ class CommentAction:
             print(f"定位目标评论失败: {e}", file=sys.stderr)
 
         # 输入回复内容并发送
-        success = self._type_and_submit(content)
+        status = self._type_and_submit(content)
 
-        if success:
+        if status == "success":
             print("回复发送成功", file=sys.stderr)
             # 提交后冷却
             cooldown = random.uniform(POST_SUBMIT_COOLDOWN_MIN, POST_SUBMIT_COOLDOWN_MAX)
@@ -383,11 +360,15 @@ class CommentAction:
             }
         else:
             return {
-                "status": "error",
+                "status": status,
                 "feed_id": feed_id,
                 "comment_id": comment_id,
                 "content": content,
-                "message": "回复发送失败",
+                "message": (
+                    "发送结果未确认，请在原笔记的目标评论下只读核对本账号的回复，禁止自动重发"
+                    if status == "submitted_unconfirmed"
+                    else "回复发送失败"
+                ),
             }
 
     def reply_via_notification(
@@ -447,9 +428,9 @@ class CommentAction:
             time.sleep(2)
 
         # 输入并提交
-        success = self._type_and_submit(content)
+        status = self._type_and_submit(content)
 
-        if success:
+        if status == "success":
             print("通知页回复成功", file=sys.stderr)
             cooldown = random.uniform(POST_SUBMIT_COOLDOWN_MIN, POST_SUBMIT_COOLDOWN_MAX)
             print(f"提交后冷却 {cooldown:.1f}s...", file=sys.stderr)
@@ -463,11 +444,15 @@ class CommentAction:
             }
         else:
             return {
-                "status": "error",
+                "status": status,
                 "action": "reply_notification",
                 "notification_index": notification_index,
                 "content": content,
-                "message": "通知页回复失败",
+                "message": (
+                    "发送结果未确认，请在对应通知关联的笔记与评论串只读核对本账号的通知页回复，禁止自动重发"
+                    if status == "submitted_unconfirmed"
+                    else "通知页回复失败"
+                ),
             }
 
 

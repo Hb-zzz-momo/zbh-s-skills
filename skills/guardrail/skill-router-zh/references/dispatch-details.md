@@ -99,7 +99,7 @@
 
 ### 科研算法实验
 
-`research-experiment-ops-zh`、`agent-wait-monitor-zh`、`artifact-curator-zh`
+`research-experiment-ops-zh`、`artifact-curator-zh`
 
 默认执行方式：smoke/dev/formal 分阶段执行；固定计划时触发 `plan-faithful-execution-zh`，formal、冻结版本或论文 claim 时触发 `decisive-result-audit-zh`。
 
@@ -162,7 +162,7 @@ PPT 总控按阶段动态加载：证据阶段 `info-evidence-chain-zh`，叙事
 
 ### 长任务
 
-`agent-wait-monitor-zh`、`artifact-curator-zh`
+用当前会话的等待和状态工具跟进真实进程、日志和产物。产物整理按需用 `artifact-curator-zh`。
 
 ## 工程生命周期映射
 

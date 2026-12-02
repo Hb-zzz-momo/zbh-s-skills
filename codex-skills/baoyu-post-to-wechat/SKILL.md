@@ -145,6 +145,10 @@ Details: `references/image-text-posting.md`.
 
 Check and load EXTEND.md (see "Preferences" above). If not found, complete first-time setup before any other questions. Resolve and cache for later steps: `default_theme`, `default_color`, `default_author`, `need_open_comment`, `only_fans_can_comment`.
 
+### Preview-only branch
+
+If the user asks to preview or check the article, run `wechat-article.ts` with the Markdown, HTML or text input and omit `--submit`. It returns `status: preview` and a local `previewPath`; the official-account editor is never opened and no draft or media is uploaded. Open the local result to review it. Editor-specific rendering can only be verified in a separately authorized draft.
+
 ### Step 1: Determine Input Type
 
 | Input | Detection | Next |
@@ -219,17 +223,19 @@ Any `--remote-*` flag implies `--remote`. CLI values override account-level then
 - Always include `need_open_comment` (default `1`) and `only_fans_can_comment` (default `0`) in the request body, even if the CLI doesn't expose them
 - For `news`, optionally include `content_source_url` (original article URL, shown as "阅读原文" link, max 1KB). Provide via `--source-url` CLI flag or frontmatter `sourceUrl`/`contentSourceUrl`/`content_source_url`
 
-**Browser method** (accepts `--markdown` or `--html`):
+**Browser method** (accepts `--markdown` or `--html`): after the user has authorized the account write, use `--submit` to save the draft.
 
 ```bash
-${BUN_X} {baseDir}/scripts/wechat-article.ts --markdown <markdown_file> --theme <theme> [--color <color>] [--no-cite]
-${BUN_X} {baseDir}/scripts/wechat-article.ts --html <html_file>
+${BUN_X} {baseDir}/scripts/wechat-article.ts --markdown <markdown_file> --theme <theme> [--color <color>] [--no-cite] --submit
+${BUN_X} {baseDir}/scripts/wechat-article.ts --html <html_file> --submit
 ```
 
 ### Step 5: Completion Report
 
+For a local preview, return the preview file and say it is ready to inspect. Use the following draft report only after the API returns a draft ID or the browser returns `status: draft_saved` and `appmsgid`. Formal publication is a separate action.
+
 ```
-WeChat Publishing Complete!
+WeChat draft saved
 
 Input: [type] - [path]
 Method: [API | Browser]

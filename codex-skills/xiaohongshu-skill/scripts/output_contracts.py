@@ -107,18 +107,21 @@ OUTPUT_CONTRACTS: tuple[OutputContract, ...] = (
         command="comment",
         purpose="Post comment result",
         required_fields=("status", "feed_id", "content", "message"),
+        notes="status is success, error, or submitted_unconfirmed; exit code 2 requires readback before another send",
     ),
     OutputContract(
         name="reply.result",
         command="reply",
         purpose="Reply to a comment",
         required_fields=("status", "feed_id", "comment_id", "content", "message"),
+        notes="status is success, error, or submitted_unconfirmed; exit code 2 requires readback before another send",
     ),
     OutputContract(
         name="reply_notification.result",
         command="reply-notification",
         purpose="Reply from the notification page",
         required_fields=("status", "action", "notification_index", "content", "message"),
+        notes="status is success, error, or submitted_unconfirmed; exit code 2 requires readback before another send",
     ),
     OutputContract(
         name="like.result",

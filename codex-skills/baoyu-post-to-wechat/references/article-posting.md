@@ -1,11 +1,11 @@
 # Article Posting (文章发表)
 
-Post markdown articles to WeChat Official Account with full formatting support.
+Preview articles locally or explicitly save them as a WeChat Official Account draft.
 
 ## Usage
 
 ```bash
-# Post markdown article
+# Preview Markdown locally
 ${BUN_X} ./scripts/wechat-article.ts --markdown article.md
 
 # With theme
@@ -14,15 +14,16 @@ ${BUN_X} ./scripts/wechat-article.ts --markdown article.md --theme grace
 # Disable bottom citations for ordinary external links
 ${BUN_X} ./scripts/wechat-article.ts --markdown article.md --no-cite
 
-# With explicit options
-${BUN_X} ./scripts/wechat-article.ts --markdown article.md --author "作者名" --summary "摘要"
+# Save an authorized draft with explicit options
+${BUN_X} ./scripts/wechat-article.ts --markdown article.md --author "作者名" --summary "摘要" --submit
 ```
 
 ## Parameters
 
 | Parameter | Description |
 |-----------|-------------|
-| `--markdown <path>` | Markdown file to convert and post |
+| `--markdown <path>` | Markdown file to convert before preview or draft save |
+| `--submit` | Save to WeChat after affirmative authorization. Default is local preview |
 | `--theme <name>` | Theme: default, grace, simple, modern |
 | `--no-cite` | Keep ordinary external links inline instead of converting them to bottom citations |
 | `--title <text>` | Override title (auto-extracted from markdown) |
@@ -59,6 +60,8 @@ Markdown mode converts ordinary external links into bottom citations by default 
 
 ## Image Handling
 
+Draft saving uses the live editor flow below. Local preview uses rendered HTML with local image assets and returns its file path without entering the account.
+
 1. **Parse**: Images in markdown are replaced with `WECHATIMGPH_N`
 2. **Render**: HTML is generated with placeholders in text
 3. **Paste**: HTML content is pasted into WeChat editor
@@ -79,7 +82,7 @@ Markdown mode converts ordinary external links into bottom citations by default 
 ## Example Session
 
 ```
-User: /post-to-wechat --markdown ./article.md
+User: /post-to-wechat --markdown ./article.md --submit
 
 Claude:
 1. Parses markdown, finds 5 images

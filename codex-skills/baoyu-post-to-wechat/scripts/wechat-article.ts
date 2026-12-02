@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchChrome, tryConnectExisting, findExistingChromeDebugPort, getPageSession, waitForNewTab, clickElement, typeText, evaluate, sleep, getAccountProfileDir, type ChromeSession, type CdpConnection } from './cdp.ts';
 import { loadWechatExtendConfig, resolveAccount } from './wechat-extend-config.ts';
 import { prepareWechatBodyImageUpload } from './wechat-image-processor.ts';
@@ -435,12 +435,13 @@ async function parseMarkdownWithPlaceholders(
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = path.dirname(__filename);
   const mdToWechatScript = path.join(__dirname, 'md-to-wechat.ts');
-  const args = ['-y', 'bun', mdToWechatScript, markdownPath];
+  const args = [mdToWechatScript, markdownPath];
   if (theme) args.push('--theme', theme);
   if (color) args.push('--color', color);
   if (!citeStatus) args.push('--no-cite');
 
-  const result = spawnSync('npx', args, { stdio: ['inherit', 'pipe', 'pipe'] });
+  const result = spawnSync(process.execPath, args, { stdio: ['inherit', 'pipe', 'pipe'] });
+  if (result.error) throw result.error;
   if (result.status !== 0) {
     const stderr = result.stderr?.toString() || '';
     throw new Error(`Failed to parse markdown: ${stderr}`);
@@ -815,6 +816,45 @@ async function waitForDraftSaved(session: ChromeSession, timeoutMs = 60_000): Pr
   throw new Error(`Draft save did not complete${lastStatus ? `: ${JSON.stringify(lastStatus)}` : ''}`);
 }
 
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function writeLocalArticlePreview(
+  title: string,
+  content: string | undefined,
+  htmlFile: string | undefined,
+  contentImages: ImageInfo[],
+  images: string[],
+  markdownFile: string | undefined,
+): string {
+  if (htmlFile && !markdownFile) {
+    // Preserve the input directory so relative media keep resolving.
+    fs.accessSync(htmlFile, fs.constants.R_OK);
+    return path.resolve(htmlFile);
+  }
+
+  const previewDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wechat-article-preview-'));
+  const previewPath = path.join(previewDir, 'article.html');
+  const localImage = (file: string) => `<img src="${escapeHtml(pathToFileURL(file).href)}" alt="" style="max-width:100%">`;
+  if (htmlFile) {
+    const imageTags = new Map(contentImages.map(image => [image.placeholder, localImage(image.localPath)]));
+    const html = fs.readFileSync(htmlFile, 'utf-8')
+      .replace(/\bWECHATIMGPH_\d+\b/g, placeholder => imageTags.get(placeholder) ?? placeholder);
+    fs.writeFileSync(previewPath, html, 'utf-8');
+  } else {
+    const imagesHtml = images.map(localImage).join('\n');
+    fs.writeFileSync(
+      previewPath,
+      `<!doctype html><html lang="zh"><meta charset="utf-8"><title>${escapeHtml(title)}</title><body>
+<h1>${escapeHtml(title)}</h1><div style="white-space:pre-wrap">${escapeHtml(content ?? '')}</div>${imagesHtml}
+</body></html>`,
+      'utf-8',
+    );
+  }
+  return previewPath;
+}
+
 export async function postArticle(options: ArticleOptions): Promise<void> {
   const { title, content, htmlFile, markdownFile, theme, color, citeStatus = true, author, summary, images = [], submit = false, profileDir, cdpPort } = options;
   let { contentImages = [] } = options;
@@ -853,6 +893,12 @@ export async function postArticle(options: ArticleOptions): Promise<void> {
 
   if (effectiveTitle && effectiveTitle.length > 64) throw new Error(`Title too long: ${effectiveTitle.length} chars (max 64)`);
   if (!content && !effectiveHtmlFile) throw new Error('Either --content, --html, or --markdown is required');
+
+  if (!submit) {
+    const previewPath = writeLocalArticlePreview(effectiveTitle, content, effectiveHtmlFile, contentImages, images, markdownFile);
+    console.log(JSON.stringify({ status: 'preview', previewPath, title: effectiveTitle, author: effectiveAuthor, summary: effectiveSummary }));
+    return;
+  }
 
   let cdp: CdpConnection;
   let chrome: ReturnType<typeof import('node:child_process').spawn> | null = null;
@@ -1090,13 +1136,14 @@ export async function postArticle(options: ArticleOptions): Promise<void> {
     console.log(`[wechat] Draft saved successfully! appmsgid: ${appmsgid}`);
 
     console.log('[wechat] Done. Browser window left open.');
+    console.log(JSON.stringify({ status: 'draft_saved', appmsgid, title: effectiveTitle }));
   } finally {
     cdp.close();
   }
 }
 
 function printUsage(): never {
-  console.log(`Post article to WeChat Official Account
+  console.log(`Preview an article locally or explicitly save a WeChat Official Account draft
 
 Usage:
   npx -y bun wechat-article.ts [options]
@@ -1112,7 +1159,7 @@ Options:
   --author <name>    Author name
   --summary <text>   Article summary
   --image <path>     Content image, can repeat (only with --content)
-  --submit           Save as draft
+  --submit           Open WeChat and save as draft; omit for local-only preview
   --profile <dir>    Chrome profile directory
   --account <alias>  Select account by alias (for multi-account setups)
   --cdp-port <port>  Connect to existing Chrome debug port instead of launching new instance

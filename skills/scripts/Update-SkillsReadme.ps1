@@ -82,7 +82,6 @@ $agentSkillsAoTrigZh = @{
 
 $scenarioBySkill = @{
     'diagnose-ssh-proxy' = 'ops'
-    'agent-wait-monitor-zh'        = 'ops'
     'artifact-curator-zh'        = 'ops'
     'decisive-result-audit-zh'   = 'research-audit'
     'course-lab-workflow-zh'    = 'course'

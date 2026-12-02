@@ -120,7 +120,7 @@ class TestPostComment:
         self.action = CommentAction(self.client)
 
     @patch.object(CommentAction, '_navigate_to_feed')
-    @patch.object(CommentAction, '_type_and_submit', return_value=True)
+    @patch.object(CommentAction, '_type_and_submit', return_value="success")
     def test_post_comment_success(self, mock_submit, mock_nav):
         """发表评论成功"""
         result = self.action.post_comment("feed1", "token1", "好棒的笔记！")
@@ -131,7 +131,7 @@ class TestPostComment:
         mock_submit.assert_called_once_with("好棒的笔记！")
 
     @patch.object(CommentAction, '_navigate_to_feed')
-    @patch.object(CommentAction, '_type_and_submit', return_value=False)
+    @patch.object(CommentAction, '_type_and_submit', return_value="error")
     def test_post_comment_failure(self, mock_submit, mock_nav):
         """发表评论失败"""
         result = self.action.post_comment("feed1", "token1", "测试")
@@ -148,7 +148,7 @@ class TestReplyToComment:
         self.action = CommentAction(self.client)
 
     @patch.object(CommentAction, '_navigate_to_feed')
-    @patch.object(CommentAction, '_type_and_submit', return_value=True)
+    @patch.object(CommentAction, '_type_and_submit', return_value="success")
     def test_reply_success(self, mock_submit, mock_nav):
         """回复评论成功"""
         # Mock locator chain
@@ -165,7 +165,7 @@ class TestReplyToComment:
         assert result["reply_user_id"] == "user_id_1"
 
     @patch.object(CommentAction, '_navigate_to_feed')
-    @patch.object(CommentAction, '_type_and_submit', return_value=False)
+    @patch.object(CommentAction, '_type_and_submit', return_value="error")
     def test_reply_failure(self, mock_submit, mock_nav):
         """回复评论失败"""
         mock_locator = MagicMock()
@@ -177,3 +177,49 @@ class TestReplyToComment:
             "feed1", "token1", "cid", "uid", "回复"
         )
         assert result["status"] == "error"
+
+
+
+class TestSubmitReceipt:
+    """离线模拟回执异常，确保三条入口都只尝试发送一次。"""
+
+    def setup_method(self):
+        self.client = MagicMock(spec=XiaohongshuClient)
+        self.client.page = MagicMock()
+        self.action = CommentAction(self.client)
+        self.send = MagicMock()
+        self.send.first.click.side_effect = TimeoutError("after dispatch")
+        self.ui = MagicMock()
+        self.ui.count.return_value = 1
+        self.ui.nth.return_value.locator.return_value.count.return_value = 1
+        self.client.page.locator.side_effect = (
+            lambda selector: self.send if selector == "div.bottom button.submit" else self.ui
+        )
+
+    @patch("scripts.comment.time.sleep")
+    def test_post_unknown(self, _sleep):
+        result = self.action.post_comment("note", "token", "one approved comment")
+        assert result["status"] == "submitted_unconfirmed"
+        assert result["feed_id"] == "note"
+        self.send.first.click.assert_called_once()
+        self.client.page.keyboard.type.assert_called_once()
+
+    @patch("scripts.comment.time.sleep")
+    def test_reply_unknown(self, _sleep):
+        result = self.action.reply_to_comment("note", "token", "parent", "uid", "reply")
+        assert result["status"] == "submitted_unconfirmed"
+        assert result["comment_id"] == "parent"
+        self.send.first.click.assert_called_once()
+
+    @patch("scripts.comment.time.sleep")
+    def test_notification_reply_unknown(self, _sleep):
+        result = self.action.reply_via_notification("reply")
+        assert result["status"] == "submitted_unconfirmed"
+        assert result["notification_index"] == 0
+        self.send.first.click.assert_called_once()
+
+    @patch("scripts.comment.time.sleep")
+    def test_input_failure_never_clicks_send(self, _sleep):
+        self.client.page.keyboard.type.side_effect = TimeoutError("before send")
+        assert self.action._type_and_submit("draft") == "error"
+        self.send.first.click.assert_not_called()

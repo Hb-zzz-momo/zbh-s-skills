@@ -74,8 +74,8 @@ metadata:
 | Memory Intake | `research-coach-zh` | `info-evidence-chain-zh`, `literature-triage-matrix` | 无 | 项目状态卡、文献检索状态、文献比较矩阵、候选池初稿 |
 | Gap Gate | `research-coach-zh` | `info-evidence-chain-zh`, `literature-triage-matrix` | `iteration-reflection-guard-zh` | 候选池表、文献证据列、PASS/CAUTION/BLOCK |
 | Research Design | `research-coach-zh` | `research-design-helper`, `literature-triage-matrix` | `plan-faithful-execution-zh` | 创新点可行性矩阵、最小验证计划 |
-| Candidate Smoke Funnel | `research-experiment-ops-zh` | `agent-wait-monitor-zh`, `artifact-curator-zh` | `research-iteration-audit-zh` | 每个候选的独立 smoke 记录和排序 |
-| Dev/Formal | `research-experiment-ops-zh` | `agent-wait-monitor-zh`, `artifact-curator-zh` | `decisive-result-audit-zh`, `plan-faithful-execution-zh` | dev/formal 结果、raw/summary/config 对齐检查 |
+| Candidate Smoke Funnel | `research-experiment-ops-zh` | `artifact-curator-zh` | `research-iteration-audit-zh` | 每个候选的独立 smoke 记录和排序 |
+| Dev/Formal | `research-experiment-ops-zh` | `artifact-curator-zh` | `decisive-result-audit-zh`, `plan-faithful-execution-zh` | dev/formal 结果、raw/summary/config 对齐检查 |
 | Paper Memory/Writing | `paper-writing-zh` | `paper-memory-builder`, `research-statistics-reporting-zh` | `decisive-result-audit-zh` | claim 分级、`.paper/claims.yml`、`.paper/figures.yml` |
 | Handoff/Archive | `project-handoff-zh` | `artifact-curator-zh` | 无 | 接班文档、产物索引、下一轮约束 |
 

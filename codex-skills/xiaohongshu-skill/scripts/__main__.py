@@ -292,6 +292,16 @@ def cmd_me(args):
     return 0 if profile else 1
 
 
+def _comment_exit_code(result):
+    """Map comment and reply states to stable CLI exit codes."""
+    status = result.get("status")
+    if status == "success":
+        return 0
+    if status == "submitted_unconfirmed":
+        return 2
+    return 1
+
+
 def cmd_comment(args):
     """发表评论"""
     result = comment.post_comment(
@@ -302,7 +312,7 @@ def cmd_comment(args):
         cookie_path=_cookie_path(args),
     )
     print(format_output(result))
-    return 0 if result.get("status") == "success" else 1
+    return _comment_exit_code(result)
 
 
 def cmd_reply(args):
@@ -317,7 +327,7 @@ def cmd_reply(args):
         cookie_path=_cookie_path(args),
     )
     print(format_output(result))
-    return 0 if result.get("status") == "success" else 1
+    return _comment_exit_code(result)
 
 
 def cmd_like(args):
@@ -477,7 +487,7 @@ def cmd_reply_notification(args):
         cookie_path=_cookie_path(args),
     )
     print(format_output(result))
-    return 0 if result.get("status") == "success" else 1
+    return _comment_exit_code(result)
 
 
 def cmd_template(args):

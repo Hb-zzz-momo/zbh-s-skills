@@ -3,14 +3,15 @@
   "reviewed_at": "",
   "approved": false,
   "checks": {
-    "montage_rhythm": false,
-    "representative_pages": false,
-    "font_and_clipping": false,
-    "contrast": false,
-    "chart_readability": false,
-    "connector_semantics": false,
-    "text_container_fit": false,
-    "risk_family_coverage": false
+    "montage_rhythm": null,
+    "representative_pages": null,
+    "font_and_clipping": null,
+    "contrast": null,
+    "chart_readability": null,
+    "connector_semantics": null,
+    "text_container_fit": null,
+    "risk_family_coverage": null
   },
-  "notes": ""
+  "notes": "",
+  "pptx_sha256": ""
 }

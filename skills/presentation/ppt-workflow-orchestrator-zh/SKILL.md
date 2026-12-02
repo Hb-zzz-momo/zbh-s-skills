@@ -36,7 +36,7 @@ description: "PPT 制作总控与阶段门禁技能：把材料、证据、叙�
 
 只有输入足以支持当前阶段时判定 `PASS`。缺品牌素材但可使用用户认可的中性系统时为 `CAUTION`；缺主题、交付格式、关键数据或模板文件时为 `BLOCK`。
 
-正式任务使用 `scripts/ppt_workflow.py` 持久化阶段状态；不得只在对话中口头记录。先运行 `scripts/check_dependencies.py` 和 `scripts/validate_contract.py`。状态机强制逐阶段推进，三页切片未结构化批准时不能进入全量构建，最终 QA 报告未明确 `PASS` 时不能进入 Ship。
+正式任务使用 `scripts/ppt_workflow.py` 持久化阶段状态；不得只在对话中口头记录。先运行 `scripts/check_dependencies.py` 和 `scripts/validate_contract.py`。状态机强制逐阶段推进。切片必检项和风险覆盖未通过时停在样页阶段。最终复验报告只有对当前 PPTX 的正式结论为 `PASS` 才能进入 Ship。
 
 ## Phase 0：Intake 与分支
 
@@ -86,9 +86,9 @@ description: "PPT 制作总控与阶段门禁技能：把材料、证据、叙�
 - 卡片、表格或矩阵存在高文本密度：追加全文字最多、最后一段最靠近容器底边的页面。
 - 同一 Deck 使用两种以上卡片家族：每种至少检查一个最密实例。
 
-切片记录必须列出 `risk_family -> slide_id` 映射；缺少箭头语义页或文本容器页时不得进入全量构建。
+开始切片前，按 [Slide Contract 结构](references/slide-contract-schema.md#切片风险与审批) 在 `slide-spec.json` 逐页登记风险家族。比较样页实物和合同中的页面 ID 后填写 `slice/manual-review.json`，标明实际样页、文件指纹、必检项及每类风险的代表页。少于三页的整套 PPT 应全量抽样。
 
-检查主题匹配、字体、视觉母题、信息密度、图表清晰度和 AI 模板感。触发 Reference Route Gate 时，还要检查参考规律是否真实落实、是否直接复制单个案例。方向错误时只返工三页，不得批量生成全套。
+执行 `advance --project <目录> --to full-build` 前，检查主题匹配、字体、视觉母题、信息密度、图表清晰度和 AI 模板感。触发 Reference Route Gate 时，还要检查参考规律是否落实及是否直接复制单个案例。缺必检项、实际样页与声明不一致或任何适用的风险家族没覆盖时，只修订样页及证据后再申请进入全量制作。
 
 ## Phase 6：Build
 
@@ -113,6 +113,8 @@ PPTX → PDF → 逐页图片 → Montage
 ## Phase 9：Ship
 
 按 `references/delivery-contract.md` 检查交付包。最低交付包括 PPTX 与源代码、材料/证据/叙事/设计契约、素材、逐页渲染图片、Montage、`qa-report.md` 和 `fix-log.md`；触发参考路由时追加 `reference-brief.md` 与参考落实状态。
+
+先用 Phase 8 的汇总脚本生成 `qa/pass2/qa-report.md`，再执行 `advance --project <目录> --to ship`。阶段推进和最终交付使用同一份报告，读取报告头的正式结论及其中的 PPTX SHA-256。任一证据读不到、未获 `PASS` 或指纹与最终文件不一致时，完成补证和对应复验。
 
 最终说明任务分支、使用过的 Skills、实际命令、修复项、待确认项和绝对路径。
 

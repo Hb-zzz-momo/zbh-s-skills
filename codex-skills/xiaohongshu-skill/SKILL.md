@@ -93,6 +93,10 @@ uv run python -m scripts explore --limit=10
 - `submitted_unconfirmed`：已点击提交但未确认成功；必须人工复核，禁止自动重试。
 - `failed`：提交失败或出现登录、验证码、安全验证等失败信号。
 
+## 评论与回复回执
+
+`comment`、`reply` 和 `reply-notification` 每次至多点击一次发送。若返回 `submitted_unconfirmed`（退出码 `2`），先在同一账号的原笔记、目标评论下或关联评论串只读核对。匹配账号、目标和这次的新回复，不能拿同文的旧评论当作成功。只看到空列表、加载失败或定位不到时仍保留待核状态。确有未发送的证据时，重新取得用户确认再发送。
+
 ## 输出和错误
 
 标准输出是 JSON；诊断信息写入标准错误。Agent 应先读取 `status`，再依据 `scripts/output_contracts.py` 中的契约处理字段。
