@@ -9,11 +9,10 @@ This skill provides a structured workflow for guiding users through collaborativ
 
 ## Route by Content and Audience
 
-Classify both the document type and the primary reader before Stage 1. Load only the matching reference.
+Identify the primary reader and what they need to do with the document. Read the [shared writing guide](../../learning/knowledge-digest-zh/references/beginner-documents.md) before outlining or substantially revising any reader-facing document, then use its checks before delivery. This applies when the skill is invoked directly and when the user chooses freeform collaboration. Follow any required format and load a specialized reference when it matches.
 
 | Content type | Primary audience | Required reference |
 | --- | --- | --- |
-| 学习手册、操作指南、知识库经验、确有流程的SOP或交接阅读说明 | 首次学习或执行任务的读者 | Read [小白文档写法](../../learning/knowledge-digest-zh/references/beginner-documents.md) before drafting/editing: complete task chain at the beginning and end, full-chain position/contribution/handoff in each substantive module, nearby beginner explanations. Preserve its exclusions for short answers, reference tables and fixed formal templates. |
 | 策划案、赛事方案、活动方案、合作提案 | 高校、赞助方、资金或场地支持单位、协办方 | Read [Partner-facing proposals](references/proposals-partner-facing.md) completely before drafting, editing, or analyzing. |
 
 Use the core workflow when no specialized route matches. Never copy dates, budgets, organization names, rules, or commitments from an example into a new document without user evidence.
