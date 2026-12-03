@@ -28,9 +28,9 @@
 
 - Data Analytics 指定 HTML 模板、Sites 或 Data Analytics 带连接器站点发布、Vercel 防火墙上线，在执行对应制作、推送、保存或发布动作前，读并落实[插件决策前检查](skills/guardrail/skill-router-zh/references/plugin-decision-checks.md)的匹配条目。直接点名插件和续做也适用。
 
-## 原生组件故障时主动寻找开源替代
+## 工具故障诊断与替代
 
-- GPT/Codex 原生组件出现超时、连接故障、平台不支持或功能缺口时，主动按 [skill-router-zh 的开源替代规则](skills/guardrail/skill-router-zh/SKILL.md#原生组件故障的开源替代) 寻找插件或 MCP，保留原任务目标与已有授权；遵守当前工具约束、暂停状态及用户的不联网／不安装等限制。
+- 工具入口缺失、初始化失败或首次报错超时阻断任务时，按 [skill-router-zh 的工具故障规则](skills/guardrail/skill-router-zh/SKILL.md#工具选择与故障切换)，先查原入口的故障层，再核对获准的等价方式。点名插件和续做也适用，保留工具限制、暂停状态及用户的不联网或不安装要求。
 - 替代路径须经依赖和连接检查，并用真实目标验收。安装、配置、当前聊天连接与实际效果分别报告，不把外部客户端成功或生成空产物当作任务完成。
 
 ## 每次更新后同步 GitHub

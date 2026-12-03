@@ -1,5 +1,11 @@
 # Workflow B validation
 
+## Tool entry unavailable — 2026-12-03
+
+- Router 2.3.9 and reflection 2.6.4 route a missing entry, failed initialization or first blocking call to supported source diagnostics before retry or fallback. The user-level entry applies to explicitly named tools and follow-ups. T58 and T61–T63 cover diagnostics before fallback, a missing entry, same-machine comparison and changed conditions on resume.
+- The installed Skill and its repository mirror matched. Skill validators and link targets passed. A local CLI prompt preview in the project showed both the shortened fault description and the user-level rule. This checks model-visible input for that CLI, with Desktop automatic activation unmeasured.
+- `tool_recovery_replay` independently handled four supplied scenarios covering a missing entry, an initialization error, cancellation and a write with an unknown result. `tool_recovery_review` accepted the recovery and permission boundaries, found that T58 also needed the original diagnostic, and confirmed the revised installed and mirrored case. These scenarios measure decisions from supplied signals. Desktop initialization and actual target readback remain unverified.
+
 ## Reply scope and acceptance evidence — 2026-12-03
 
 - Router 2.3.8 points first replies and follow-ups to the shared writing check. The check maps the latest request to the actual answer and verifies what each heading or column promises. Short replies check only what applies.
