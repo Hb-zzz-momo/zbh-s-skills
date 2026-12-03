@@ -1,5 +1,11 @@
 # Workflow B validation
 
+## Reply scope and acceptance evidence — 2026-12-03
+
+- Router 2.3.8 points first replies and follow-ups to the shared writing check. The check maps the latest request to the actual answer and verifies what each heading or column promises. Short replies check only what applies.
+- `reply_forward_test` answered four supplied-fact prompts covering cause, repair, verification and a correction that redirected the conversation to future prevention. `reply_review` accepted three answers and identified a missing failure branch in the repair answer. The guidance now requires handling failures that change the next action. `reply_retest` executed the repair and correction prompts again, and `reply_review` accepted the revised repair answer, correction answer and final instructions.
+- Both Skill format checks and the shared anchor check passed. The exercises supplied the relevant rules directly. Automatic loading in a new Desktop chat and long-term recurrence remain unmeasured.
+
 ## Related-issue search and reuse — 2026-11-13
 
 - Router 2.3.2 triggers a bounded related-issue check before repair closure; reflection 2.4.0 owns historical-solution lookup, mechanism/alias search, dependency propagation, confirmed-cause classification and scope-aware repair. Lightweight checks do not start a complete logging workflow. Concurrent upstream documentation guidance was preserved during integration.
