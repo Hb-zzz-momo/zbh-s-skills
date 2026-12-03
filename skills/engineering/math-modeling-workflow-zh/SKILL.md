@@ -2,7 +2,7 @@
 name: math-modeling-workflow-zh
 description: 从数学建模竞赛读题、分问建模提示词、模型契约和实现，推进到实验、科研图、论文及独立验收。用于首次开工、续做指定阶段、从既有模型写代码或从已运行结果写论文。调用时按题意和证据选择阶段。
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # 数学建模全流程
@@ -15,7 +15,7 @@ metadata:
 
 | 阶段 | 调用方向 | 阶段交付 |
 | --- | --- | --- |
-| S1 读题 | `project-kickoff-delivery-zh`；需要查证时加 `info-evidence-chain-zh` | 题面逐项契约、数据身份、跨问依赖、每问可测的过关条件 |
+| S1 读题 | `project-kickoff-delivery-zh`；需要查证时加 `info-evidence-chain-zh` | 题面逐项契约、来源及实际分析对象、跨问依赖、每问可测的过关条件 |
 | S2 设计模型 | `research-coach-zh`；确有方法创新任务时用 `research-skill-flow-zh` | 每问模型契约与候选决策，含公式、量纲、假设、基线和失效条件 |
 | S3 代码实现 | `engineering-skill-flow-zh` 负责复杂实现；`plan-faithful-execution-zh` 保持冻结口径 | 单一入口、配置、字段与公式映射、最小实跑、失效样例和环境清单 |
 | S4 实验与结果 | `research-experiment-ops-zh`；决定性论文结论转 `decisive-result-audit-zh` | 冻结结果、逐样本与汇总、强基线、适用边界、主张证据表 |
