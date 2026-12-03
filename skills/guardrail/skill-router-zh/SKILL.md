@@ -2,7 +2,7 @@
 name: skill-router-zh
 description: 中文任务唯一通用分流入口：按领域、阶段、背景依赖和风险选择一个主Skill及必要辅助；方案B按信息缺口调研，保留课程专属、真实验证与独立验收要求。用于新任务分流、技能和工具选择、故障回退及工作流优化；续做只补变化，不重开全套流程。
 metadata:
-  version: "2.3.7"
+  version: "2.3.8"
 ---
 
 # 任务分流与按需辅助
@@ -29,6 +29,8 @@ metadata:
 Data Analytics 进入指定模板的 HTML 制作、Sites 或 Data Analytics 即将保存／发布带连接器的站点、Vercel 即将上线防火墙规则时，先执行[插件决策前检查](references/plugin-decision-checks.md)的匹配条目。直接点名、Windows 专用路径、续做和发布快捷入口同样适用。
 
 ## 辅助触发及交接
+
+回答原因、解决方案、验收方法或用户纠正时，发出前按[聊天回复](../../learning/knowledge-digest-zh/references/beginner-documents.md#聊天回复)反查最新请求、标题和表头。续聊遇到这些请求同样检查，短答只检查实际命中的事项。
 
 发现错误、失败或用户纠正时，领域主Skill在修复收口前执行 `automation-error-learning-zh` 的“发现问题后的同类排查与复用”：先查已有解法，再在当前文档/项目按问题机制检索同类位置和依赖影响，核实后一起修复授权范围内的确认关联。直接领域入口同样承担此检查；简单问题保持小范围，不为此启动全盘扫描或完整经验建库。交付说明查过哪里、关联处理与未决项，不能只报原点已改。
 
