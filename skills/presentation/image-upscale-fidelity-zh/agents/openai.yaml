@@ -1,0 +1,3 @@
+interface:
+  display_name: "图片保真放大"
+  short_description: "比较照片、AI图与文字图的保真放大方案，实测并交付清晰结果"
