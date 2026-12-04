@@ -1,5 +1,5 @@
 interface:
   display_name: "沉淀入口"
-  short_description: "从本次任务提炼可复用经验并明确入口，也能回查已有知识、提示词与技能"
-  default_prompt: "用 $distill-zh 把这次沉淀一下，给出保存位置和下次的调用方式。"
+  short_description: "将已验证的经验沉淀为新项目可接手的资料与工作流，并记录迁移验收状态"
+  default_prompt: "用 $distill-zh 沉淀这次工作，交付案例证据、同类新项目可执行的接手入口和迁移验收状态。"
 
