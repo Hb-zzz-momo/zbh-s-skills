@@ -2,7 +2,7 @@
 name: performance-optimization
 description: Optimizes application performance. Use when performance requirements exist, when you suspect performance regressions, or when Core Web Vitals or load times need improvement. Use when profiling reveals bottlenecks that need fixing.
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Performance Optimization
@@ -22,10 +22,16 @@ metadata:
 - 第一组覆盖本轮硬门且收益已经足以决定去留的结果写出后，就冻结当前实物和原始样本并交接。交接只需要几项可核对的信息：采用/停止、最大热点与证据、同口径的收益、整轮墙钟、仍待正式验证的项目和回退点。链接原件，避免重算和重排已经有的表。额外案例仅在会改变取舍或对应本轮硬门时执行。
 - 把当前轮判定和后续正式晋级分开。已确认能并行的复核或补测交给独立负责者并保留其回执。若需要实际提测/发布，由该候选继续通过目标环境硬门，工时与缺口据实计入。
 
+### 热点确认后查资料、选解法
+
+- 根据实测热点、真实调用和任务限制缩小问题。先查现有代码、项目知识库和失败记录，再围绕耗时机制定向联网查解法。优先核对官方文档、相关开源实现和原研究，有工程案例或教程可以用于找候选。查清版本、数据形态和资源前提。近期资料已覆盖同一机制和条件时直接引用。热点、规模或约束变了，重新检索相关部分。无法联网时，记录缺口，以现有证据推进可回退的探针。
+- 比较有依据的不同机制。给每个可行候选留下来源、减少的实际工作量、预期端到端收益、准备与实施成本、风险和最便宜的区分证据。优先试在截止前最可能兑现的路线，留下备选及触发条件。调研做到能决定下一次验证即可，只有一个有依据的候选时可先试。
+- 首次快筛否定当前机制时，用新证据重排候选。现有经验和资料无法解释时，带着反例重新定向查找，再决定试备选还是换热点。
+
 ### 快筛与晋级
 
 1. 复用现有可执行基线、代表负载和真值。固定输入、实际产物、入口、有效配置和关键计分窗口。语义反例失败或路径未命中时先修复/回退，计时不能给该候选加分。
-2. 同机做短配对或交错对照。差异清楚时用最少的可复算样本做去留决定。重叠时只给最不稳定且会改变决定的一层追加一次有预算的观测。正式放行仍按该项目的完整语义、负载、资源及恢复要求验证拟交付的真实配置。
+2. 先写本次要区分的判断和判据，再选能区分它的最小验证。路径和工作量可用计划、计数或剖析验证。量化端到端收益时，用口径一致、环境可比、结果可复算的真实对照，计入实际需要的准备工作。按负载、风险、噪声和本轮决策选择对照时长、样本数、数据分布、负载组合和工具。差异清楚就决定去留。差异接近噪声时，仅补会改变取舍的证据。正式放行按赛题或项目的语义、负载、资源与恢复要求验证拟交付的真实配置。
 3. 收尾记录实际最大热点、减少的工作量、前后端到端、整轮墙钟、晋级或停止理由。下轮用已接受版本重新看成本分布，原热点已消掉就重新选。保留失败证据和能直接回退的版本。
 
 <!-- project-structure-architect:gate:v1:start -->
@@ -42,7 +48,7 @@ metadata:
 
 ## Overview
 
-Measure before optimizing. Performance work without measurement is guessing — and guessing leads to premature optimization that adds complexity without improving what matters. Profile first, identify the actual bottleneck, fix it, measure again. Optimize only what measurements prove matters.
+Measure before optimizing. Performance work without measurement is guessing — and guessing leads to premature optimization that adds complexity without improving what matters. Profile first, identify the actual bottleneck, research and choose a mechanism, then verify its effect in the intended workload.
 
 ## When to Use
 
@@ -67,9 +73,10 @@ Measure before optimizing. Performance work without measurement is guessing — 
 ```
 1. MEASURE  → Establish baseline with real data
 2. IDENTIFY → Find the actual bottleneck (not assumed)
-3. FIX      → Address the specific bottleneck
-4. VERIFY   → Measure again, confirm improvement
-5. GUARD    → Add monitoring or tests to prevent regression
+3. RESEARCH → Use project evidence and targeted sources to compare mechanisms
+4. FIX      → Test the most promising applicable change
+5. VERIFY   → Verify correctness and end-to-end benefit
+6. GUARD    → Add monitoring or tests to prevent regression
 ```
 
 ### Stagnation Gate
@@ -167,7 +174,9 @@ Common bottlenecks by category:
 | CPU spikes | Synchronous heavy computation, regex backtracking | CPU profiling |
 | High latency | Missing caching, redundant computation, network hops | Trace requests through the stack |
 
-### Step 3: Fix Common Anti-Patterns
+### Steps 3–4: Research and Fix the Measured Bottleneck
+
+Use the research step above to choose a change suited to the measured bottleneck. The patterns below are examples to consult when applicable.
 
 #### N+1 Queries (Backend)
 
@@ -279,7 +288,7 @@ res.set('Cache-Control', 'public, max-age=300'); // 5 minutes
 
 ## Performance Budget
 
-Set budgets and enforce them:
+Set budgets from the project's workload or scoring rules and enforce them. The values below are web app examples:
 
 ```
 JavaScript bundle: < 200KB gzipped (initial load)
@@ -318,7 +327,7 @@ For detailed performance checklists, optimization commands, and anti-pattern ref
 ## Red Flags
 
 - Optimization without profiling data to justify it
-- N+1 query patterns in data fetching
+- Repeated queries that dominate measured request cost
 - List endpoints without pagination
 - Images without dimensions, lazy loading, or responsive sizes
 - Bundle size growing without review
@@ -332,7 +341,7 @@ After any performance-related change:
 - [ ] Before and after measurements exist (specific numbers)
 - [ ] The specific bottleneck is identified and addressed
 - [ ] Applicable Web Vitals or the project's agreed backend/throughput/tail-latency threshold passes
-- [ ] Bundle size hasn't increased significantly
-- [ ] No N+1 queries in new data fetching code
+- [ ] Any affected frontend bundle meets the project's budget
+- [ ] Changes to data fetching meet the measured workload budget
 - [ ] Performance budget passes in CI (if configured)
 - [ ] Existing tests still pass (optimization didn't break behavior)
