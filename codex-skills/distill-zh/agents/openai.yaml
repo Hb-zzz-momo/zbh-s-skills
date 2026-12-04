@@ -1,0 +1,5 @@
+interface:
+  display_name: "沉淀入口"
+  short_description: "从本次任务提炼可复用经验并明确入口，也能回查已有知识、提示词与技能"
+  default_prompt: "用 $distill-zh 把这次沉淀一下，给出保存位置和下次的调用方式。"
+
