@@ -1,9 +1,39 @@
 ---
 name: performance-optimization
 description: Optimizes application performance. Use when performance requirements exist, when you suspect performance regressions, or when Core Web Vitals or load times need improvement. Use when profiling reveals bottlenecks that need fixing.
+metadata:
+  version: "0.2.0"
 ---
 
 # Performance Optimization
+
+## 每轮先提醒：时间花在下一处最大可兑现收益上
+
+**开轮、改代码之前先留一行：关键整段负载及证据 → 最大可减成本 → 候选能省的上限与所需时间 → 首次去留检查点。** 首轮先在固定的代表负载上测整段，读回执行路径并拆主要阶段。把候选按能改变的端到端绝对成本排序。没有分段数据时，先做一个能区分前两种假设的最小观测，然后行动。
+
+- 先算最乐观上限。局部阶段只占计分时间 5%，即使全部消掉，也最多省整体时间的 5%。对吞吐、尾延迟、并发或非线性计分，用对应负载与实际评分方法估算。端到端上限低于已定的最小有效收益、或明显不如仍可验证的主路径时，把它放到后面。必要的正确性和硬门修复仍优先处理。
+- 优先改变付费最多的工作量或等待。找全表/重复扫描、重复往返、扩大了的候选和回表、串行等待、重复解析等。一个计数、实际计划、剖析切片或阶段计时就能区分路线时先做它。可快速测到的局部加速只给该局部记证。
+- 用「从假设到可信决定的全部墙钟 ÷ 已验证端到端收益」衡量效率。收益用节省的毫秒或可比的计分增量，同一轮固定单位。准备、实现、构建、运行、排队、复核都计入。零收益或未验证记为未获得收益。排候选时用保守预期收益除以取得可信结果的成本，不按微基准百分比排。
+- 一次只追一个主假设。发生实际路径未命中、机制计数未改变、收益落入噪声或超出取证预算时，当轮重排热点。下一次进入同一路径前要有新的区分证据。高上限改造允许有截止地续一段，依据是已观察到的端到端成本、可回退切片、下一次可信证据的时间和交付缓冲。
+
+### 从首条证据到交付只走一次
+
+- 已有可用的基线命令时，第一批执行动作直接跑短代表负载，并在同一步保存原始输出。与该负载无关的读档、资料查询和工具准备按缺口再做。第一次定位优先用现成的阶段计时、执行计划或工作量计数。
+- 第一组覆盖本轮硬门且收益已经足以决定去留的结果写出后，就冻结当前实物和原始样本并交接。交接只需要几项可核对的信息：采用/停止、最大热点与证据、同口径的收益、整轮墙钟、仍待正式验证的项目和回退点。链接原件，避免重算和重排已经有的表。额外案例仅在会改变取舍或对应本轮硬门时执行。
+- 把当前轮判定和后续正式晋级分开。已确认能并行的复核或补测交给独立负责者并保留其回执。若需要实际提测/发布，由该候选继续通过目标环境硬门，工时与缺口据实计入。
+
+### 热点确认后查资料、选解法
+
+- 根据实测热点、真实调用和任务限制缩小问题。先查现有代码、项目知识库和失败记录，再围绕耗时机制定向联网查解法。优先核对官方文档、相关开源实现和原研究，有工程案例或教程可以用于找候选。查清版本、数据形态和资源前提。近期资料已覆盖同一机制和条件时直接引用。热点、规模或约束变了，重新检索相关部分。无法联网时，记录缺口，以现有证据推进可回退的探针。
+- 比较有依据的不同机制。给每个可行候选留下来源、减少的实际工作量、预期端到端收益、准备与实施成本、风险和最便宜的区分证据。优先试在截止前最可能兑现的路线，留下备选及触发条件。调研做到能决定下一次验证即可，只有一个有依据的候选时可先试。
+- 首次快筛否定当前机制时，用新证据重排候选。现有经验和资料无法解释时，带着反例重新定向查找，再决定试备选还是换热点。
+
+### 快筛与晋级
+
+1. 复用现有可执行基线、代表负载和真值。固定输入、实际产物、入口、有效配置和关键计分窗口。语义反例失败或路径未命中时先修复/回退，计时不能给该候选加分。
+2. 先写本次要区分的判断和判据，再选能区分它的最小验证。路径和工作量可用计划、计数或剖析验证。量化端到端收益时，用口径一致、环境可比、结果可复算的真实对照，计入实际需要的准备工作。按负载、风险、噪声和本轮决策选择对照时长、样本数、数据分布、负载组合和工具。差异清楚就决定去留。差异接近噪声时，仅补会改变取舍的证据。正式放行按赛题或项目的语义、负载、资源与恢复要求验证拟交付的真实配置。
+3. 收尾记录实际最大热点、减少的工作量、前后端到端、整轮墙钟、晋级或停止理由。下轮用已接受版本重新看成本分布，原热点已消掉就重新选。保留失败证据和能直接回退的版本。
+
 <!-- project-structure-architect:gate:v1:start -->
 ## Project structure gate / 文件树结构门禁
 
@@ -18,7 +48,7 @@ description: Optimizes application performance. Use when performance requirement
 
 ## Overview
 
-Measure before optimizing. Performance work without measurement is guessing — and guessing leads to premature optimization that adds complexity without improving what matters. Profile first, identify the actual bottleneck, fix it, measure again. Optimize only what measurements prove matters.
+Measure before optimizing. Performance work without measurement is guessing — and guessing leads to premature optimization that adds complexity without improving what matters. Profile first, identify the actual bottleneck, research and choose a mechanism, then verify its effect in the intended workload.
 
 ## When to Use
 
@@ -43,18 +73,19 @@ Measure before optimizing. Performance work without measurement is guessing — 
 ```
 1. MEASURE  → Establish baseline with real data
 2. IDENTIFY → Find the actual bottleneck (not assumed)
-3. FIX      → Address the specific bottleneck
-4. VERIFY   → Measure again, confirm improvement
-5. GUARD    → Add monitoring or tests to prevent regression
+3. RESEARCH → Use project evidence and targeted sources to compare mechanisms
+4. FIX      → Test the most promising applicable change
+5. VERIFY   → Verify correctness and end-to-end benefit
+6. GUARD    → Add monitoring or tests to prevent regression
 ```
 
 ### Stagnation Gate
 
-If five consecutive optimization iterations fail to produce a real accepted improvement, stop proposing new code changes and run a stagnation review first. Treat an iteration as ineffective when it fails the agreed gate, only improves one seed or a local sub-metric, repeats an already-failed route, changes no bottleneck ranking, or cannot explain/reproduce the claimed gain.
+Re-rank at the first failed or inconclusive round. If several attempts stay on the same path without new discriminating evidence, stop making changes there and run a stagnation review before investing again. Treat an iteration as ineffective when it fails the agreed gate, only improves one seed or a local sub-metric, repeats an already-failed route, changes no bottleneck ranking, or cannot explain/reproduce the claimed gain.
 
 The stagnation review must record:
 
-- The last five attempts, measurements, and rejection reasons.
+- The relevant attempts, measurements, and rejection reasons.
 - The shared failure pattern and the routes that are now exhausted.
 - The strongest current bottleneck evidence, not guesses.
 - The next missing measurement, profiler, workload, or theory needed.
@@ -64,10 +95,10 @@ Do not continue small tweaks until that review is complete.
 
 ### Step 1: Measure
 
-Two complementary approaches — use both:
+For web user-facing performance, select the applicable forms of evidence. For backend, database, CLI and batch work, measure the real request or job and profile the dominant phase.
 
 - **Synthetic (Lighthouse, DevTools Performance tab):** Controlled conditions, reproducible. Best for CI regression detection and isolating specific issues.
-- **RUM (web-vitals library, CrUX):** Real user data in real conditions. Required to validate that a fix actually improved user experience.
+- **RUM (web-vitals library, CrUX):** Real user data in real conditions. Used to confirm field user experience when the task has real user data.
 
 **Frontend:**
 ```bash
@@ -143,7 +174,9 @@ Common bottlenecks by category:
 | CPU spikes | Synchronous heavy computation, regex backtracking | CPU profiling |
 | High latency | Missing caching, redundant computation, network hops | Trace requests through the stack |
 
-### Step 3: Fix Common Anti-Patterns
+### Steps 3–4: Research and Fix the Measured Bottleneck
+
+Use the research step above to choose a change suited to the measured bottleneck. The patterns below are examples to consult when applicable.
 
 #### N+1 Queries (Backend)
 
@@ -176,68 +209,7 @@ const tasks = await db.tasks.findMany({
 
 #### Missing Image Optimization (Frontend)
 
-```html
-<!-- BAD: No dimensions, no format optimization -->
-<img src="/hero.jpg" />
-
-<!-- GOOD: Hero / LCP image — art direction + resolution switching, high priority -->
-<!--
-  Two techniques combined:
-  - Art direction (media): different crop/composition per breakpoint
-  - Resolution switching (srcset + sizes): right file size per screen density
--->
-<picture>
-  <!-- Mobile: portrait crop (8:10) -->
-  <source
-    media="(max-width: 767px)"
-    srcset="/hero-mobile-400.avif 400w, /hero-mobile-800.avif 800w"
-    sizes="100vw"
-    width="800"
-    height="1000"
-    type="image/avif"
-  />
-  <source
-    media="(max-width: 767px)"
-    srcset="/hero-mobile-400.webp 400w, /hero-mobile-800.webp 800w"
-    sizes="100vw"
-    width="800"
-    height="1000"
-    type="image/webp"
-  />
-  <!-- Desktop: landscape crop (2:1) -->
-  <source
-    srcset="/hero-800.avif 800w, /hero-1200.avif 1200w, /hero-1600.avif 1600w"
-    sizes="(max-width: 1200px) 100vw, 1200px"
-    width="1200"
-    height="600"
-    type="image/avif"
-  />
-  <source
-    srcset="/hero-800.webp 800w, /hero-1200.webp 1200w, /hero-1600.webp 1600w"
-    sizes="(max-width: 1200px) 100vw, 1200px"
-    width="1200"
-    height="600"
-    type="image/webp"
-  />
-  <img
-    src="/hero-desktop.jpg"
-    width="1200"
-    height="600"
-    fetchpriority="high"
-    alt="Hero image description"
-  />
-</picture>
-
-<!-- GOOD: Below-the-fold image — lazy loaded + async decoding -->
-<img
-  src="/content.webp"
-  width="800"
-  height="400"
-  loading="lazy"
-  decoding="async"
-  alt="Content image description"
-/>
-```
+For example, give a portrait mobile crop and a wide desktop crop their own source and rendition widths. Set each crop's width and height to its intrinsic ratio, and set sizes to its actual layout width. Put high fetch priority on the confirmed LCP image.
 
 #### Unnecessary Re-renders (React)
 
@@ -316,7 +288,7 @@ res.set('Cache-Control', 'public, max-age=300'); // 5 minutes
 
 ## Performance Budget
 
-Set budgets and enforce them:
+Set budgets from the project's workload or scoring rules and enforce them. The values below are web app examples:
 
 ```
 JavaScript bundle: < 200KB gzipped (initial load)
@@ -339,7 +311,7 @@ npx lhci autorun
 
 ## See Also
 
-For detailed performance checklists, optimization commands, and anti-pattern reference, see `references/performance-checklist.md`.
+For detailed performance checklists, optimization commands, and anti-pattern reference, see [the shared performance checklist](../../references/performance-checklist.md).
 
 
 ## Common Rationalizations
@@ -355,7 +327,7 @@ For detailed performance checklists, optimization commands, and anti-pattern ref
 ## Red Flags
 
 - Optimization without profiling data to justify it
-- N+1 query patterns in data fetching
+- Repeated queries that dominate measured request cost
 - List endpoints without pagination
 - Images without dimensions, lazy loading, or responsive sizes
 - Bundle size growing without review
@@ -368,8 +340,8 @@ After any performance-related change:
 
 - [ ] Before and after measurements exist (specific numbers)
 - [ ] The specific bottleneck is identified and addressed
-- [ ] Core Web Vitals are within "Good" thresholds
-- [ ] Bundle size hasn't increased significantly
-- [ ] No N+1 queries in new data fetching code
+- [ ] Applicable Web Vitals or the project's agreed backend/throughput/tail-latency threshold passes
+- [ ] Any affected frontend bundle meets the project's budget
+- [ ] Changes to data fetching meet the measured workload budget
 - [ ] Performance budget passes in CI (if configured)
 - [ ] Existing tests still pass (optimization didn't break behavior)
