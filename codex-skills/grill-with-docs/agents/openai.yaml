@@ -1,5 +1,6 @@
 interface:
-  display_name: "Grill with Docs"
-  short_description: "Grill a design and write its docs"
+  display_name: "Grill with Docs · 边问边记"
+  short_description: "基于证据追问，每轮更新同一份决策记录"
+  default_prompt: "用 $grill-with-docs 检验这个方案的前提并同步记录依据，先听我的判断。"
 policy:
-  allow_implicit_invocation: false
+  allow_implicit_invocation: true

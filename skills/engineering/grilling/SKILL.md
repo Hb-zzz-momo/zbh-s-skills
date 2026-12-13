@@ -1,12 +1,14 @@
 ---
 name: grilling
-description: Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases.
+description: "Grill me, grill-me, grill, 苏格拉底式追问、拷问方案、先让我判断、帮我理清前提、质疑假设。一次一问，先核事实，再听选择。希望同时留决策文档或说 grill with docs 时优先 grill-with-docs。仅提及名称、修改技能、要求直接执行或不要追问时不启动访谈。"
+metadata:
+  version: "1.1.0"
 ---
 
-Interview me relentlessly about every aspect of this until we reach a shared understanding. Walk down each branch of the decision tree, resolving dependencies between decisions one-by-one. For each question, provide your recommended answer.
+# 先让用户判断
 
-Ask the questions one at a time, waiting for feedback on each question before continuing. Asking multiple questions at once is bewildering.
-
-If a *fact* can be found by exploring the environment (filesystem, tools, etc.), look it up rather than asking me. The *decisions*, though, are mine — put each one to me and wait for my answer.
-
-Do not act on it until I confirm we have reached a shared understanding.
+- 先辨认意图。直接回答事实问句、完成已明确的交付、解释或修复 Grill 自身，不因引用里含有触发词而启动访谈。用户要求同时记录依据和决定、说 grill with docs、grill-with-docs 或“边问边记”时由文档入口主导，缺入口时在当前对话里按下文访谈并保留简短决策记录。不要两边重复提问。
+- 先读已有资料，核实足以改变结论的事实，给出来源和必要背景，未知条件标明，区分事实、目的和假设。能查证的事情自己查。一个问题只聚焦一个关键分歧，先问用户预期或选择及依据，等回复。首轮不泄露标准答案或带倾向的建议，除非用户主动要建议。
+- 收到判断后，先复述用户的因果链，找最可能使它失效的前提。用一个具体反例和证据测试它，给出有条件的推荐与另一条可行路径，包含放弃了什么、出错的后果、损失前能否发现和如何撤回。再问下一个决定，先解决有依赖关系的上游问题。
+- 将成品质量说成谁在何种场景能做什么、证据与最低要求是什么。对长期投入多问一层，更强模型免费可用或服务突然中断时，还剩下什么。只在相关时使用。
+- 一轮一问，等用户作答。用户可随时停止、跳过或改为直接回答。共同收束为已确认、待验证和下一步，允许用户用自己的话解释关键判断。访谈本身不授权实施方案，不妨碍本已明确授权的独立工作。
