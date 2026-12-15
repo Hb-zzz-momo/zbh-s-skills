@@ -203,6 +203,14 @@ S5 固定从数据与绘图对象得出的 required_labels，按图的 ID 留存
 
 ## 2.15 用写作端真实读取校验实算交接
 
-现用 schema 17，五块、九次签收、100 项。S4 的 required_group_comparisons 须绑定 docs/写作接表.json 与各自实物，先执行 python -B tools/writer_intake.py check。S6 在 claim_scope 后复读同一份 S4 锁。适用范围、反例和无网格说明见《写作接表与评审辨错》。初次接手可执行 python -B tools/writer_demo.py practice-shift。旧签收仍使用封存工具。
+2.15 使用 schema 17，五块、九次签收、100 项。S4 的 required_group_comparisons 须绑定 docs/写作接表.json 与各自实物，先执行 python -B tools/writer_intake.py check。S6 在 claim_scope 后复读同一份 S4 锁。适用范围、反例和无网格说明见《写作接表与评审辨错》。初次接手可执行 python -B tools/writer_demo.py practice-shift。旧签收仍使用封存工具。
 
 质量验收另做已知错件校准，清洁对照和错版同一委托，两份先分别封存，逐项核命中、漏检、误报和原生问题。记录实页及依据，外部评阅不由工具代签。
+
+## 独读与接收实测
+
+2.16 使用 schema 18，五块、九次签收、100 项。旧版交件用当时封存的工具复核。
+
+- S2 确认聚合顺序、固定分母、改动一项后实际成员和次数。S3 使用 smoke_and_boundary 绑定正式程序处理新输入的日志，含分母全零、单项为零、正常对照和可见退出原因。没有此类除法时改查同等重要的未定义输入。S4 查声明的范围、计数单位、条件模拟与许可名单。
+- S6 将 decision_claim_standalone_readback 直接绑定 docs/行动独读.json，同时列入 docs/结论范围.json、实交 PDF 和本次发页子目录的全部实物。先由主持人依据独立复算和原始约束形成 docs/行动预案.json，在工程根依次用 tools/decision_packets.py 的 short、full、close 三个命令。每次只给参与者一个限定目录。每次收答后核实身份和摘要，再发下一次。生产用 tools/decision_readback.py check，重验页图和全部原答。读者和作者须分离，封存两次独立阅读。已有完整结论的人不能证明首次读取。
+- S7 核当届版式依据、标题正文图字颜色、实页跳转、末尾孤词和指定材料可读性。S8 验来件、原料、源码和实际重建，接收人持有独立清单与摘要。整稿匿名对标另行实施。详见工作根《边界与行动独读》。
