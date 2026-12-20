@@ -139,6 +139,23 @@ class RegisterTests(unittest.TestCase):
         self.data['report_status'] = []
         self.assertTrue(self.check()['errors'])
 
+    def test_declared_closeout_link_only(self):
+        package = self.base / 'skills/course/course-lab-workflow-zh'
+        package.mkdir(parents=True)
+        (package/'evals').mkdir()
+        (package/'evals/cases.json').write_text('{"cases":[{"id":"a","prompt":"a","must":["a"]}]}')
+        sibling = self.base / 'skills/ops/artifact-curator-zh/references/experiment-closeout.md'
+        sibling.parent.mkdir(parents=True)
+        main = package / 'SKILL.md'
+        header = '---\nname: course-lab-workflow-zh\ndescription: test\n---\n'
+        main.write_text(header+'[review](../../ops/artifact-curator-zh/references/experiment-closeout.md)')
+        self.assertTrue(validator.validate_package(package)['errors'])
+        sibling.write_text('fixture')
+        self.assertEqual(validator.validate_package(package)['errors'], [])
+        sibling.with_name('other.md').write_text('other')
+        main.write_text(header+'[other](../../ops/artifact-curator-zh/references/other.md)')
+        self.assertTrue(validator.validate_package(package)['errors'])
+
     def test_package_links_and_metadata(self):
         self.assertEqual(validator.validate_package(ROOT)['errors'], [])
 

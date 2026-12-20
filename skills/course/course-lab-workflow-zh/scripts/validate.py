@@ -82,8 +82,13 @@ def validate_package(root: Path) -> dict[str, Any]:
                 target = (source.parent / dest).resolve()
                 target.relative_to(root.resolve())
             except ValueError:
-                errors.append(f'{source.relative_to(root)}: link escapes package: {dest}')
-                continue
+                # The course review workflow explicitly depends on this one sibling reference.
+                # Never relax the evidence-register path rules or permit other outside paths.
+                sibling = root.resolve().parent.parent / 'ops/artifact-curator-zh/references/experiment-closeout.md'
+                if (root.parent.name != 'course' or root.name != 'course-lab-workflow-zh'
+                        or target != sibling or not dest.startswith('../')):
+                    errors.append(f'{source.relative_to(root)}: link escapes package: {dest}')
+                    continue
             links += 1
             if not target.is_file():
                 errors.append(f'{source.relative_to(root)}: missing linked file: {dest}')

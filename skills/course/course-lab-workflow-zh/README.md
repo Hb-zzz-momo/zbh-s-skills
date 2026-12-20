@@ -49,8 +49,10 @@ course-lab-workflow-zh/
 │   └── evidence-register.json
 ├── scripts/
 │   ├── validate.py                # 可选的只读结构/台账检查
+│   ├── audit_report_format.py     # DOCX、原模板及报告 PDF 交叉核对
 │   └── audit_run_outputs.py       # 原始执行诊断及声明证据一致性检查
 ├── assets/scripts/                # 可复用执行脚本（版式自检、版式修正、母版填充、截图、裁剪）
+│   ├── layout_helpers.ps1          # 表宽、题注和图源核对
 │   ├── check_layout.ps1
 │   ├── fix_docx_layout.ps1
 │   ├── fill_docx_report.ps1
@@ -65,7 +67,7 @@ course-lab-workflow-zh/
     └── cases.json                 # 行为测试设计，未自动执行
 ```
 
-只读取规则不需要安装额外依赖。检查脚本需要 Python 3.9 或更新版本，使用标准库。Word 生成、源码读取和真实实验运行仍取决于客户端实际可用工具与授权，Skill 本身不会凭空增加这些能力。
+只读取规则不需要安装额外依赖。结构和日志检查用 Python 3.9+ 标准库。[报告格式检查](references/report-evidence.md#124-可复用脚本)另用 PyMuPDF、Pillow。Word 生成、源码读取和真实实验运行仍取决于客户端实际可用工具与授权，Skill 本身不会凭空增加这些能力。
 
 ## 4. 放入客户端
 

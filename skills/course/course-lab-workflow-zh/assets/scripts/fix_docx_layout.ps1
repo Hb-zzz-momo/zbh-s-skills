@@ -9,56 +9,40 @@ param(
     [switch]$ExportPdf
 )
 
-Add-Type -AssemblyName System.Drawing
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'layout_helpers.ps1')
+$Docx = (Resolve-Path -LiteralPath $Docx).Path
+if ($OutDocx) { $OutDocx = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDocx) }
+$word = $null
+$doc = $null
+try {
 $word = New-Object -ComObject Word.Application
 $word.Visible = $false
 $word.DisplayAlerts = 0
-$doc = $word.Documents.Open($Docx)
+$word.AutomationSecurity = 3
+$doc = $word.Documents.Open($Docx, $false, $false, $false)
 
-# 先从 docx 里取出内嵌图片的真实像素比例：只改宽度会被 Word 横向拉伸，
-# 而内嵌图拿不到 LinkFormat.SourceFullName，必须按 word/media 顺序比对
-$tmp = Join-Path $env:TEMP ("fix-layout-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
-New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-$mediaRatios = @()
-try {
-    $zipCopy = Join-Path $tmp 'doc.zip'
-    Copy-Item $Docx $zipCopy -Force
-    $zip = [IO.Compression.ZipFile]::OpenRead($zipCopy)
-    foreach ($m in ($zip.Entries | Where-Object { $_.FullName -match '^word/media/.*\.(png|jpg|jpeg)$' } | Sort-Object FullName)) {
-        $stream = $m.Open()
-        $img = [Drawing.Image]::FromStream($stream)
-        $mediaRatios += ($img.Height / $img.Width)
-        $img.Dispose(); $stream.Close()
-    }
-    $zip.Dispose()
-} catch { }
+$reference = @(Get-LabPictureGeometry $Docx $doc.InlineShapes.Count)
 
 if ($ContentWidthCm -le 0) {
     $ContentWidthCm = ($doc.PageSetup.PageWidth - $doc.PageSetup.LeftMargin - $doc.PageSetup.RightMargin) / 28.3465
 }
 $widthPt = $ContentWidthCm * 28.3465
 
-# 1) 图片：按原图像素比例同时算宽高，避免只改宽度被 Word 拉变形
+# 仅处理可核实的普通图片，不把局部放大图强行调成主图尺寸。
 $fixed = 0
 for ($k = 1; $k -le $doc.InlineShapes.Count; $k++) {
     $s = $doc.InlineShapes.Item($k)
-    $ratio = $null
-    if ($mediaRatios.Count -eq $doc.InlineShapes.Count) { $ratio = $mediaRatios[$k - 1] }
-    if ($null -eq $ratio) {
-        try {
-            $src = $s.LinkFormat.SourceFullName
-            if ($src -and (Test-Path $src)) {
-                $img = [Drawing.Image]::FromFile($src)
-                $ratio = $img.Height / $img.Width
-                $img.Dispose()
-            }
-        } catch { }
+    $entry = if ($reference.Count) { $reference[$k - 1] } else { $null }
+    if (!$entry.expected -or $entry.cropped) {
+        Write-Warning "第 $k 个对象已裁切或比例未知，保留原状并单独复核"
+        continue
     }
-    if ($null -eq $ratio) { $ratio = $s.Height / $s.Width }
+    $ratio = 1 / $entry.expected
+    $s.LockAspectRatio = 0
     $s.Width = $ImageWidthCm * 28.3465
     $s.Height = $s.Width * $ratio
+    $s.LockAspectRatio = -1
     $s.Range.ParagraphFormat.Alignment = 1
     $fixed++
 }
@@ -70,7 +54,7 @@ if ($BodyTableIndex -gt 0) {
 } else {
     $maxW = 0
     for ($k = 1; $k -le $doc.Tables.Count; $k++) {
-        $w = $doc.Tables.Item($k).Rows.Item(1).Cells.Item(1).Width
+        $w = Get-LabTableWidthCm $doc.Tables.Item($k)
         if ($w -gt $maxW) { $maxW = $w; $body = $doc.Tables.Item($k) }
     }
 }
@@ -102,10 +86,11 @@ if ($OutDocx) {
 
 if ($ExportPdf) {
     $pdf = [IO.Path]::ChangeExtension($OutDocx, '.pdf')
-    if (Test-Path $pdf) { Remove-Item $pdf -Force }
     $doc.ExportAsFixedFormat($pdf, 17)
 }
 
 "修图 {0} 张（宽 {1}cm 等比）；正文框宽 {2:N2}cm；输出 {3}" -f $fixed, $ImageWidthCm, $ContentWidthCm, $OutDocx
-$doc.Close(0)
-$word.Quit()
+} finally {
+    if ($doc) { $doc.Close(0) }
+    if ($word) { $word.Quit(0) }
+}

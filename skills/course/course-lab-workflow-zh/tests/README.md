@@ -2,7 +2,7 @@
 
 ## 1. 检查范围
 
-`validate.py` 是只读辅助工具，使用 Python 3.9 或更新版本及标准库；不联网、不运行实验命令、不修改文件。Skill 文本本身不依赖 Python；只有运行此检查工具需要 Python。
+`validate.py` 是只读辅助工具，使用 Python 3.9 或更新版本及标准库；不联网、不运行实验命令、不修改文件。Skill 文本本身不依赖 Python；[报告格式回归](test_report_format.py)需 Python、PyMuPDF 和 Pillow。依赖不全时跳过的用例不计通过。
 
 工具分别检查主文件元数据、本包 Markdown 相对链接，以及可选 JSON 证据台账的一致性。它不是通用 YAML 解析器，也不能验证截图真假、实验算法正确性、课程认可或 Word 视觉质量。
 
@@ -23,6 +23,8 @@ python scripts/validate.py
 ```bash
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
+
+使用 PowerShell 的版面脚本时，再运行 `pwsh -NoProfile -File tests/test_layout.ps1`。它只测整行宽度、缺测和题注候选。实际 Word 导出、页面灰度、裁剪和跨页仍须用报告副本验证。
 
 运行模板台账检查：
 

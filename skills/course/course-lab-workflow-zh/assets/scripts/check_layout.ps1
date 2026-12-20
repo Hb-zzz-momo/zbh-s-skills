@@ -1,6 +1,6 @@
 # 报告版式自检：量页数、图片缩放比例、表格宽度、正文文字边界、逐页墨迹与内容底边
 # 用法：pwsh -File check_layout.ps1 -Docx "报告.docx" [-Pdf "报告.pdf"] [-ImageWidthCm 5]
-# 需要：Windows + Word（读 docx 属性）、poppler 的 pdftoppm/pdftotext/pdfinfo（量 PDF）
+# 需要 Windows、Word、poppler 的 pdftoppm/pdftotext。比例校验另需 Python、Pillow。
 param(
     [Parameter(Mandatory = $true)][string]$Docx,
     [string]$Pdf = '',                  # 留空表示由脚本从 docx 现导一份 PDF 再量，避免量到旧 PDF
@@ -10,18 +10,26 @@ param(
 )
 
 Add-Type -AssemblyName System.Drawing
-Add-Type -AssemblyName System.IO.Compression.FileSystem
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'layout_helpers.ps1')
+$Docx = (Resolve-Path -LiteralPath $Docx).Path
+if ($Pdf) { $Pdf = (Resolve-Path -LiteralPath $Pdf).Path }
 
 $tmp = Join-Path $env:TEMP ("layout-check-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 
 $result = [ordered]@{}
+$word = $null
+$doc = $null
+try {
+try {
 
 # ---------- 1. Word 侧属性：页数、图、表、图片比例 ----------
 $word = New-Object -ComObject Word.Application
 $word.Visible = $false
 $word.DisplayAlerts = 0
-$doc = $word.Documents.Open($Docx, [ref]$false, [ref]$true)
+$word.AutomationSecurity = 3
+$doc = $word.Documents.Open($Docx, $false, $true, $false)
 
 # 现导一份 PDF，保证页面数据与当前 docx 同版本
 if (-not $Pdf) {
@@ -39,74 +47,59 @@ $result['text_width_cm'] = [math]::Round($textWidthCm, 2)
 $tableInfo = @()
 for ($k = 1; $k -le $doc.Tables.Count; $k++) {
     $t = $doc.Tables.Item($k)
+    $width = Get-LabTableWidthCm $t
     $tableInfo += [pscustomobject]@{
         table  = $k
         rows   = $t.Rows.Count
         cols   = $t.Columns.Count
-        width  = [math]::Round($t.Rows.Item(1).Cells.Item(1).Width / 28.3465, 2)
-        ok     = ($t.Rows.Item(1).Cells.Item(1).Width / 28.3465) -le ($textWidthCm + 0.2)
+        width  = if ($width) { [math]::Round($width, 2) } else { $null }
+        ok     = if ($width) { $width -le ($textWidthCm + 0.2) } else { $null }
     }
 }
 $result['tables_detail'] = $tableInfo
 
 $imgInfo = @()
-$mediaRatios = @()
-try {
-    $zipCopy = Join-Path $tmp 'doc.zip'
-    Copy-Item $Docx $zipCopy -Force
-    $zip = [IO.Compression.ZipFile]::OpenRead($zipCopy)
-    $media = $zip.Entries | Where-Object { $_.FullName -match '^word/media/.*\.(png|jpg|jpeg)$' } | Sort-Object FullName
-    foreach ($m in $media) {
-        $stream = $m.Open()
-        $img = [Drawing.Image]::FromStream($stream)
-        $mediaRatios += [math]::Round($img.Width / $img.Height, 3)
-        $img.Dispose(); $stream.Close()
-    }
-    $zip.Dispose()
-} catch { }
+$reference = @(Get-LabPictureGeometry $Docx $doc.InlineShapes.Count)
 
 for ($k = 1; $k -le $doc.InlineShapes.Count; $k++) {
     $s = $doc.InlineShapes.Item($k)
     $w = $s.Width / 28.3465
     $h = $s.Height / 28.3465
     $ratio = if ($h -gt 0) { [math]::Round($w / $h, 3) } else { 0 }
-    # 原图比例：优先按 docx 内嵌的 word/media 顺序取，其次尝试链接源文件
-    $fileRatio = if ($mediaRatios.Count -eq $doc.InlineShapes.Count) { $mediaRatios[$k - 1] } else { $null }
-    if ($null -eq $fileRatio) {
-        try {
-            $src = $s.LinkFormat.SourceFullName
-            if ($src -and (Test-Path $src)) {
-                $img = [Drawing.Image]::FromFile($src)
-                $fileRatio = [math]::Round($img.Width / $img.Height, 3)
-                $img.Dispose()
-            }
-        } catch { }
-    }
+    $entry = if ($reference.Count) { $reference[$k - 1] } else { $null }
+    $fileRatio = $entry.expected
     $imgInfo += [pscustomobject]@{
         index      = $k
         width_cm   = [math]::Round($w, 2)
         height_cm  = [math]::Round($h, 2)
         ratio      = $ratio
         file_ratio = $fileRatio
-        not_distorted = ($null -eq $fileRatio) -or ([math]::Abs($ratio - $fileRatio) -le 0.02)
-        width_ok   = ($ImageWidthCm -le 0) -or ([math]::Abs($w - $ImageWidthCm) -le 0.3)
+        cropped    = $entry.cropped
+        not_distorted = if ($fileRatio -and $h -gt 0) {
+            $entry.ok -and ([math]::Abs($w / $h / $fileRatio - 1) -le 0.02)
+        } else { $null }
+        width_ok   = if ($ImageWidthCm -gt 0) { [math]::Abs($w - $ImageWidthCm) -le 0.3 } else { $null }
         centered   = ($s.Range.ParagraphFormat.Alignment -eq 1)
     }
 }
 $result['images'] = $doc.InlineShapes.Count
 $result['images_detail'] = $imgInfo
-$result['media_ratio_source'] = if ($mediaRatios.Count -eq $doc.InlineShapes.Count) { 'word/media 顺序比对' } else { '内嵌图数量与插图数不一致，未做比例比对' }
+$result['media_ratio_source'] = 'r:embed + a:srcRect，null 表示未核验'
+$result['unverified_ratios'] = @($imgInfo | Where-Object { $null -eq $_.not_distorted }).Count
 
 $text = $doc.Content.Text
-$result['figure_captions'] = ([regex]::Matches($text, '图 \d+')).Count
-$result['table_captions'] = ([regex]::Matches($text, '表 \d+')).Count
+$result['figure_captions'] = Get-LabCaptionCount $text '图'
+$result['table_captions'] = Get-LabCaptionCount $text '表'
 $result['leftover_markers'] = ([regex]::Matches($text, '\[\[IMG\d+\]\]|\[\[TABLE\d\]\]|§')).Count
-$doc.Close([ref]$false)
-$word.Quit()
+} finally {
+    if ($doc) { $doc.Close(0) }
+    if ($word) { $word.Quit(0) }
+}
 
 # ---------- 2. PDF 侧属性：文字边界、逐页墨迹与内容底边 ----------
 if (Test-Path $Pdf) {
     pdftotext -bbox-layout $Pdf (Join-Path $tmp 'bbox.xml') 2>$null
+    if ($LASTEXITCODE -ne 0) { throw 'pdftotext failed' }
     $minx = $null; $maxx = $null
     if (Test-Path (Join-Path $tmp 'bbox.xml')) {
         [xml]$bx = Get-Content (Join-Path $tmp 'bbox.xml') -Raw -Encoding UTF8
@@ -120,6 +113,7 @@ if (Test-Path $Pdf) {
     $result['text_x_max_pt'] = if ($null -ne $maxx) { [math]::Round($maxx, 1) } else { $null }
 
     pdftoppm -r $Dpi -png $Pdf (Join-Path $tmp 'p') 2>$null
+    if ($LASTEXITCODE -ne 0) { throw 'pdftoppm failed' }
     $pages = @()
     Get-ChildItem (Join-Path $tmp 'p-*.png') | Sort-Object Name | ForEach-Object {
         $bmp = [Drawing.Bitmap]::FromFile($_.FullName)
@@ -147,9 +141,16 @@ if (Test-Path $Pdf) {
         }
         $bmp.Dispose()
     }
+    if ($pages.Count -ne $result.pages) { throw 'PDF 与 Word 页数不一致' }
     $result['pdf'] = $Pdf
     $result['pages_detail'] = $pages
 }
 
-Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 $result | ConvertTo-Json -Depth 6
+} finally {
+    $actual = [IO.Path]::GetFullPath($tmp)
+    if ((Split-Path $actual -Parent) -eq [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\', '/') -and
+        (Split-Path $actual -Leaf) -match '^layout-check-[a-f0-9]{8}$') {
+        Remove-Item -LiteralPath $actual -Recurse -Force
+    }
+}
