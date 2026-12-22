@@ -8,9 +8,11 @@ description: 按教师指定或用户选定的实验报告模板编辑Word并执
 每次报告自检执行[独立审查与评分循环](C:/Users/zbh/.agents/skills/course/course-lab-workflow-zh/references/independent-report-review.md)：1号制作与修改，2号真实subagent独立审查评分点、实验运行、逐张截图完整及重点红框、原顺序、详细程度与美观，3号另一真实subagent独立评分并给建议；修改后再次交2号和3号，默认至少五轮或有完整依据的满分。最后交付版本须与最后独立审查/评分摘要一致，作者自检不能代替此流程。
 
 ## 先确定依据
+
+所有实验先按[前置圆桌](C:/Users/zbh/.agents/skills/course/course-lab-workflow-zh/references/lab-roundtable.md)核验至少三名真实 Agent 的初议、交叉质询、细分踩分点和实验流程决议。模板及固定格式在正式制作前核实，每个修改节点对照改前改后的实际结果。
 本实验有专属skill时先全文读取并第一遵循；本通用模板skill第二遵循，只补充未规定事项，不能覆盖专属的步骤、代码、输出或版式要求。本次用户明确要求仍优先。
 
-实验范围/评分以当前课程通知为准，版式以明确指定模板为准，事实以真实源文件与运行证据为准。先读取 `C:/Users/zbh/.agents/skills/course/course-lab-workflow-zh/references/courses/index.md`，只加载命中的课程。有本课模板不得使用 `assets/reference.docx` 替代；确实无本课模板且用户允许自行设计时才参考该资产，保留资产不变。
+实验范围/评分以当前课程通知为准，版式以明确指定模板为准，事实以真实源文件与运行证据为准。先读取 `C:/Users/zbh/.agents/skills/course/course-lab-workflow-zh/references/courses/index.md`，只加载命中的课程。优先核对本次指定件及本实验、同课历史母版。禁止默认套用内置样例。
 
 按 `C:/Users/zbh/.agents/skills/course/course-lab-workflow-zh/references/e2e-lab-workflow.md` §1.1 完整读取当前教程、要求、相关数据及模板；逐页检查PDF/PPT截图、标注、正反例和提交示例，核查影响实验的关联教程。按原编号拆子步骤，记录页码、类型/条件、实际操作、判据、证据位置/批次、报告位置与交付位置。冲突保留各自来源及采用解释，不能只依赖提取文本或概括性检查。
 
@@ -18,7 +20,7 @@ description: 按教师指定或用户选定的实验报告模板编辑Word并执
 
 ## 本课模板与讲义完整保留（硬要求）
 
-选择母版或开始编辑前执行[模板选择检查](C:/Users/zbh/.agents/skills/course/course-lab-workflow-zh/references/template-lecture-fidelity.md#1-模板来源与结构)。指定母版待核验时保留草稿或获准的受限预览；确认无固定模板且允许自定时，按已有格式要求制作。
+选择母版或开始编辑前执行[模板选择检查](C:/Users/zbh/.agents/skills/course/course-lab-workflow-zh/references/template-lecture-fidelity.md#1-模板来源与结构)。缺少适用母版必须向用户反馈，暂停依赖模板的正式报告，不能自行设计。
 
 所有课程实验只要有明确步骤，就保留全部原内容、完整代码、图片、理论及原顺序，不删减、合并、重排或只保留关键实现。除题目要求自行编写的代码外，默认不额外补代码、输出表达式、单元或功能；只有用户明确允许适当扩展时，才在完成原步骤后单独做授权范围内的延伸，不替换原要求。机器学习允许并尽可能补充仅展示已有数据或计算结果的代码，具体边界见课程规则；该例外不授权其他新增代码。“详细一点”不等于允许扩展。必须读取[完整执行与验收规则](C:/Users/zbh/.agents/skills/course/course-lab-workflow-zh/references/template-lecture-fidelity.md)，逐项核对后才称全部完成。
 
@@ -53,7 +55,7 @@ Web课程按[全部教师踩分点与注释规则](C:/Users/zbh/.agents/skills/c
 
 成稿后重新打开完整原教程，按原编号逐项反查代码、真实结果/日志、截图或有依据的例外、正文章节/页码和最终包；独立确认图中规则与判据，正文自检、两个校验器一致或零异常不能证明符合题目。
 
-1. 从已核实的当前课程模板比对固定栏目与结构。确认无固定母版时，检查已有格式要求与渲染，分别记录模板项的适用状态。不要把历史参考件的七章硬套进 Web 报告。
+1. 从已核实的当前课程模板比对固定栏目与结构。缺母版时不能通过。实测各角色的中西文字体字号、颜色、行距、缩进、段距和页面，逐项对照原件与成稿的原生导出。不要把历史参考件的七章硬套进 Web 报告。
 2. 有已核实母版时执行 `scripts/check_report.py --template <课程母版.docx> --report <报告.docx> --code-presentation text --result-presentation either`；参数按本次课程取值，Web运行截图另按覆盖表人工核查。检测器只识别部分文本特征，不代表功能评分。
 3. 用Word导出或documents渲染PDF/PNG，逐页看字体、代码可读性、图表比例、孤立标题、越界、空页。跨模板时重新测量边界，不沿用assets/layout-bounds.json的其他课程值。
 4. 模板固定的“知识点疑问/解答”等栏目按原字段写课程内容与实际验证，配真实验证截图和运行证据；AI披露按指定栏目或附件交付，工具对话截图不作为实验验证证据。仅在用户明确确认手动复现范围内自然化正文的AI归属/间接说明，未确认部分及课程要求的AI披露保持真实，减少“本人”与状态/流程元叙述。按[披露交付规则](C:/Users/zbh/.agents/skills/course/course-lab-workflow-zh/references/report-evidence.md#83-ai披露与位置清单每次报告交付必做)保留AI参与声明、含最终原文/位置的清单及适用的独立编号标注预览，最终回复按第8.3节提供必要入口；独立agent复核归属、措辞和披露完整，结论记内部记录。
