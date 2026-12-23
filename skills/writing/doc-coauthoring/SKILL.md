@@ -17,6 +17,8 @@ Identify the primary reader and what they need to do with the document. Read the
 
 Use the core workflow when no specialized route matches. Never copy dates, budgets, organization names, rules, or commitments from an example into a new document without user evidence.
 
+Use the interactive offers, option lists and per-section approvals below when the user wants to co-write in stages. If they delegate drafting and the material suffices, compare options and draft directly. Ask only about unresolved choices that materially affect the result. Preserve final sign-off and explicit checkpoints. Keep the pre-draft and reader checks in either mode.
+
 ## When to Offer This Workflow
 
 **Trigger conditions:**
@@ -38,6 +40,8 @@ If user declines, work freeform. If user accepts, proceed to Stage 1.
 ## Stage 1: Context Gathering
 
 **Goal:** Close the gap between what the user knows and what Claude knows, enabling smart guidance later.
+
+For a decision or knowledge note, define what the reader must be able to decide from the request, the accepted answer and subsequent corrections before outlining. Preserve the reasoning that changes the choice. Keep a case where a fluent, factually correct summary could still lead to a bad decision. For longer-lived advice, identify what change would invalidate the test itself. Use these cases during reader testing.
 
 ### Initial Questions
 
@@ -236,6 +240,7 @@ As approaching completion (80%+ of sections done), announce intention to re-read
 - Flow and consistency across sections
 - Redundancy or contradictions
 - Anything that feels like "slop" or generic filler
+- Whether the reader can still make the central decision and explain why, with optional detail closed
 - Whether every sentence carries weight
 
 Read entire document and provide feedback.
@@ -256,6 +261,8 @@ Ask if ready to move to Reader Testing, or if they want to refine anything else.
 **Instructions to user:**
 Explain that an independent agent will check the document for ambiguity, hidden prerequisites and broken handoffs. This does not measure real readers' understanding, execution or reading time.
 
+Start with the questions set from the original brief. Where independent review is available, collect further questions from a reviewer who has seen the request and sources but not the draft. Give readers the questions without the expected answers. Separately audit the draft against the sources for lost decisions. Test one changed condition and an irrelevant variation. When a requirement was missed, record why the test changed and recheck affected versions.
+
 ### Testing Approach
 
 **If access to sub-agents is available (e.g., in Claude Code):**
@@ -266,7 +273,7 @@ Perform the testing directly without user involvement.
 
 Announce intention to predict what questions readers might ask when trying to discover this document.
 
-Generate 5-10 questions that readers would realistically ask.
+Use 5–10 realistic questions, starting with the choices and failure cases identified before drafting.
 
 ### Step 2: Test with Sub-Agent
 
@@ -305,7 +312,7 @@ The user will need to do the testing manually.
 
 Ask what questions people might ask when trying to discover this document. What would they type into Claude.ai?
 
-Generate 5-10 questions that readers would realistically ask.
+Use 5–10 realistic questions, starting with the choices and failure cases identified before drafting.
 
 ### Step 2: Setup Testing
 
