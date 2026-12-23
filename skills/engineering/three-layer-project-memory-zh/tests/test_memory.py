@@ -157,6 +157,35 @@ class MemoryTests(unittest.TestCase):
         self.put(id="r2", key="second")
         self.assertNotEqual(memory.verify_snapshot(self.root)["status"], "PASS")
 
+    def test_iteration_handoff_preserves_pending_round_and_replaces_only_its_goal(self):
+        alias = "迭代接班-检索延迟"
+        goal = dict(key="latency-checkpoint", aliases=[alias], authority="runtime")
+        self.put(id="sent5", key="request-5", kind="episode", aliases=[],
+                 summary="第五轮已提交，重试沿用原编号，尚无回执")
+        self.put(id="before", **goal, related_ids=["sent5"],
+                 summary="连续四轮无进展，核对第五轮回执前暂停扩容")
+        self.put(id="unverified", **goal, status="pending", sources=[],
+                 summary="疑似改善，尚未核实", related_ids=["sent5"])
+        self.put(id="other", key="cost-checkpoint", aliases=["迭代接班-成本"],
+                 summary="成本已改善，检索延迟另计")
+        memory.seal(self.root)
+        first = memory.retrieve(self.root, alias)["records"]
+        self.assertEqual(first[0]["id"], "before")
+        self.assertEqual(first[0]["related_ids"], ["sent5"])
+        self.assertNotIn("unverified", {r["id"] for r in first})
+
+        self.put(id="reply5", key="reply-5", kind="episode", aliases=[],
+                 summary="第五轮实测未改善", related_ids=["sent5"])
+        self.assertEqual(memory.retrieve(self.root, alias)["status"], "BLOCK")
+        self.put(id="after", **goal, related_ids=["reply5"], supersedes=["before"],
+                 summary="连续五轮无进展，先复盘，核实瓶颈转移后再最小复验")
+        memory.seal(self.root)
+        current = memory.retrieve(self.root, alias)["records"]
+        self.assertEqual(current[0]["id"], "after")
+        self.assertEqual(current[0]["related_ids"], ["reply5"])
+        self.assertNotIn("before", {r["id"] for r in current})
+        self.assertEqual(memory.retrieve(self.root, "迭代接班-成本", limit=1)["records"][0]["id"], "other")
+
     def test_seal_does_not_imply_handoff_test(self):
         self.put()
         memory.seal(self.root)
