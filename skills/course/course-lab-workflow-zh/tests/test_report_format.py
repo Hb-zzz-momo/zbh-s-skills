@@ -91,6 +91,24 @@ class FormatTest(unittest.TestCase):
         self.assertIn("Times New Roman", str(a["paragraphs"][2]))
         self.assertTrue(a["manual_checks"])
 
+    def test_exponent_split_across_lines_needs_visual_review(self):
+        self.make_docx(body="7 s²")
+        self.make_pdf(self.pdf, body="7 s²")
+        self.assertNotIn("line_initial_script", self.audit(0)["flags"])
+        self.make_pdf(self.pdf, body="7 s\n²")
+        flags = self.audit()["flags"]
+        self.assertNotIn("text_pair", flags)
+        self.assertEqual(flags["line_initial_script"][0]["page"], 1)
+
+    def test_styled_detached_digit_needs_review(self):
+        digits = ('7 m</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/>'
+                  '</w:rPr><w:t>2')
+        self.make_docx(body=digits)
+        self.make_pdf(self.pdf, body="7 m2")
+        self.assertNotIn("line_initial_script", self.audit(0)["flags"])
+        self.make_pdf(self.pdf, body="7 m\n2")
+        self.assertEqual(self.audit()["flags"]["line_initial_script"][0]["page"], 1)
+
     def test_template_line_is_not_an_unreadable_picture(self):
         self.make_docx(props='<w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:line/></w:pict>')
         self.assertEqual(len(self.audit(0)["images"]), 2)

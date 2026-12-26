@@ -70,7 +70,7 @@ _SIGNS = str.maketrans("−－＋％", "--+%")
 
 def numeric_text(value):
     # Keep a spaced comma as a separator even before a three-digit value.
-    return compact(re.sub(r",\s+", "，", value)).translate(_SIGNS)
+    return compact(re.sub(r",\s+(?=\d{3}(?!\d))", "，", value)).translate(_SIGNS)
 
 
 def contains_value(text, literal, interior):
@@ -84,7 +84,287 @@ def number_interior(text):
     return {i for m in _NUMBER.finditer(text) for i in range(m.start() + 1, m.end())}
 
 
-def check_calculation(proof, key, decision, evidence, root, read_json, sources=()):
+def valid_bindings(bindings, targets):
+    """Prose has explicit alternatives. Rectangular tables have a row key and column."""
+    if not isinstance(bindings, dict) or set(bindings) != set(targets):
+        return False
+    for loc in bindings.values():
+        if isinstance(loc, list):
+            if not loc or any(
+                not isinstance(q, str) or q.count("{value}") != 1
+                or not any(c.isalpha() for c in q.replace("{value}", ""))
+                or "{" in q.replace("{value}", "") or "}" in q.replace("{value}", "")
+                for q in loc
+            ):
+                return False
+            continue
+        if not isinstance(loc, dict) or set(loc) != {"row", "column"}:
+            return False
+        row, col = loc["row"], loc["column"]
+        if (not isinstance(row, dict) or not raw_value(col)
+                or not all(raw_value(k) and raw_value(v) for k, v in row.items())
+                or len(set(map(compact, [col, *row]))) != len(row) + 1):
+            return False
+    return True
+
+
+def word_rectangles(tables):
+    """Unmerged text cells only. Never read a containing form as its nested table."""
+    for table in tables:
+        if any(next(table.iter(W + tag), None) is not None
+               for tag in ("gridSpan", "vMerge", "hMerge", "gridBefore", "gridAfter")):
+            continue
+        if any(c.tag == W + "tbl" for c in table.iter() if c is not table):
+            continue
+        rows = [[compact("".join(el.text or "" for el in cell.iter() if el.tag in TEXT_TAGS))
+                 for cell in tr.findall(W + "tc")] for tr in table.findall(W + "tr")]
+        if (len(rows) >= 2 and rows[0] and all(rows[0]) and len(set(rows[0])) == len(rows[0])
+                and all(len(r) == len(rows[0]) for r in rows)):
+            yield rows
+
+
+def pdf_lines(path):
+    """Preserve word boxes and vertical rules at each baseline, in PDF points."""
+    try:
+        import pymupdf
+    except ImportError:
+        import fitz as pymupdf
+    with pymupdf.open(str(path)) as pdf:
+        for page in pdf:
+            lines, rules, horizontal = [], [], []
+            for obj in page.get_drawings():
+                stroke, fill = obj.get("color"), obj.get("fill")
+                black_stroke = stroke and not any(stroke) and obj.get("stroke_opacity", 1)
+                black_fill = fill and not any(fill) and obj.get("fill_opacity", 1)
+                if not (black_stroke or black_fill):
+                    continue
+                for item in obj["items"]:
+                    if item[0] == "l":
+                        a, b = item[1:3]
+                        if abs(a.x - b.x) < 1 and abs(a.y - b.y) > 3:
+                            rules.append((a.x, min(a.y, b.y), max(a.y, b.y)))
+                        if abs(a.y - b.y) < 1 and abs(a.x - b.x) > 0:
+                            horizontal.append((a.y, min(a.x, b.x), max(a.x, b.x)))
+                    elif item[0] == "re":
+                        rect = item[1]
+                        if black_stroke and rect.width >= 3 and rect.height >= 3:
+                            # A cell may be one outlined rectangle, not four line items.
+                            rules.extend((x, rect.y0, rect.y1) for x in (rect.x0, rect.x1))
+                            horizontal.extend((y, rect.x0, rect.x1) for y in (rect.y0, rect.y1))
+                        if rect.width < 3 < rect.height:
+                            rules.append(((rect.x0 + rect.x1)/2, rect.y0, rect.y1))
+                        if rect.height < 3 and rect.width > 0:
+                            horizontal.append(((rect.y0 + rect.y1)/2, rect.x0, rect.x1))
+            for x0, y0, x1, y1, text, *_ in sorted(
+                    page.get_text("words"), key=lambda b: ((b[1] + b[3]) / 2, b[0])):
+                mid = (y0 + y1) / 2
+                if not lines or mid - lines[-1][0] > 3:
+                    lines.append((mid, []))
+                lines[-1][1].append((x0, x1, compact(text)))
+            yield [(sorted(row), sorted({x for x, a, b in rules if a < mid < b}), mid, horizontal)
+                   for mid, row in lines]
+
+
+def cell_boxes(line, cells):
+    """One or more words per cell. A word cannot straddle two cells."""
+    words = line[0]
+    pos, boxes = 0, []
+    for cell in cells:
+        text, start = "", pos
+        while pos < len(words) and len(text) < len(cell):
+            text += words[pos][2]
+            pos += 1
+        if not text or text != cell:
+            return None
+        boxes.append((words[start][0], words[pos-1][1]))
+    return boxes if pos == len(words) else None
+
+
+def within_grid(boxes, rules):
+    """A complete grid must contain every glyph in its respective cell."""
+    n = len(boxes)
+    if len(rules) < n + 1:
+        return not any(a < x < b for a, b in boxes for x in rules)
+    return any(all(rules[j+i] < a <= b < rules[j+i+1] for i, (a, b) in enumerate(boxes))
+               for j in range(len(rules)-n))
+
+
+def aligned(head, boxes, rules):
+    """Use real separators if present. Otherwise check the header centres."""
+    if not boxes or not within_grid(head, rules) or not within_grid(boxes, rules):
+        return False
+    for i, (left, right) in enumerate(zip(head, head[1:])):
+        if left[1] >= right[0] or boxes[i][1] >= boxes[i+1][0]:
+            return False
+        dividers = [x for x in rules if left[1] < x < right[0]]
+        if dividers:
+            if not (boxes[i][1] < min(dividers) and max(dividers) < boxes[i+1][0]):
+                return False
+        elif not sum(boxes[i]) < (sum(left) + sum(right)) / 2 < sum(boxes[i+1]):
+            return False
+    return True
+
+
+def continuous_rule(segments, lo, hi):
+    """Word commonly emits a separate rectangle at every column boundary."""
+    groups = {}
+    for y, a, b in segments:
+        groups.setdefault(round(y, 1), []).append((a, b))
+    for group in groups.values():
+        pos = lo
+        for left, right in sorted(group):
+            if left > pos + 0.7:
+                break
+            pos = max(pos, right)
+        if pos >= hi:
+            return True
+    return False
+
+
+def middle_rule(head, pages):
+    """Check the line below a uniquely located multi-column text header."""
+    starts = [(page, j, cell_boxes(line, head)) for page in pages
+              for j, line in enumerate(page) if cell_boxes(line, head)]
+    if len(starts) != 1:
+        return False
+    page, j, boxes = starts[0]
+    if j + 1 >= len(page):
+        return False
+    low, high = page[j][2], page[j+1][2]
+    spans = [rule for rule in page[j][3] if low < rule[0] < high]
+    return continuous_rule(spans, boxes[0][0], boxes[-1][1])
+
+
+def active_borders(element):
+    return {edge.tag.removeprefix(W) for edge in (() if element is None else element)
+            if edge.get(W + "val") not in (None, "nil", "none") and edge.get(W + "sz") != "0"}
+
+
+def has_three_rules(rows):
+    # The separator can be the header's bottom or the first data row's top.
+    sides = [[active_borders(c.find(W + "tcPr/" + W + "tcBorders"))
+              for c in tr.findall(W + "tc")] for tr in rows]
+    if len(sides) < 2 or not all(sides) or any(any(row) for row in sides[2:]):
+        return False
+    return ((all(v == {"bottom"} for v in sides[0]) and not any(sides[1]))
+            or (not any(sides[0]) and all(v == {"top"} for v in sides[1])))
+
+
+def quoted_numbers(raw, templates):
+    """Match complete tokens. Preserve spaces when distinguishing m from mm."""
+    text = numeric_text(raw)
+    parts = [numeric_text(t).split("{value}") for t in templates]
+    offsets = [i for i, c in enumerate(raw) if not c.isspace()]
+    for m in _NUMBER.finditer(text):
+        matches = [right for left, right in parts if text.endswith(left, 0, m.start())]
+        valid = [s for s in matches if text.startswith(s, m.end())]
+        if valid:
+            if extends_unit(raw, text, m.end() + len(max(valid, key=len)), offsets):
+                yield None
+            else:
+                yield m.group()
+        elif any(len(left) > 1 and left[-1] in "为是取得=＝:：" and right
+                 and text.endswith(left, 0, m.start()) for left, right in parts):
+            # An explicit subject followed by another reading with a missing
+            # or substituted unit needs review, even if a prior claim matched.
+            yield None
+
+
+def extends_unit(raw, text, end, offsets):
+    if not (0 < end < len(text) and text[end-1].isalnum()):
+        return False
+    if text[end] in "/／∕⁄·⋅×^⁻⁺⁰¹²³⁴⁵⁶⁷⁸⁹每":
+        return True
+    return (text[end-1:end+1].isascii() and text[end-1:end+1].isalpha()
+            and offsets[end-1] + 1 == offsets[end])
+
+
+def quotation_matches(raw, quote):
+    text = numeric_text(raw)
+    interior = number_interior(text)
+    offsets = [i for i, c in enumerate(raw) if not c.isspace()]
+    return any(m.start() not in interior and m.end() not in interior
+               and not extends_unit(raw, text, m.end(), offsets)
+               for m in re.finditer(re.escape(quote), text))
+
+
+def invalid_table_tail(tables):
+    # A cell ending directly with a nested table can parse as XML but fail in Word.
+    return any(len(cell) and cell[-1].tag == W + "tbl" for t in tables
+               for tr in t.findall(W + "tr") for cell in tr.findall(W + "tc"))
+
+
+def cell_problem(location, value, rectangles, lines, quote):
+    filters = {compact(k): compact(v) for k, v in location["row"].items()}
+    col = compact(location["column"])
+    candidates = []
+    for table in rectangles:
+        head = table[0]
+        if col not in head or not filters.keys() <= set(head):
+            continue
+        for i, row in enumerate(table[1:], 1):
+            if all(row[head.index(k)] == v for k, v in filters.items()):
+                candidates.append((table, i, row[head.index(col)]))
+    if len(candidates) != 1:
+        return "ambiguous or missing Word table row or column"
+    table, i, cell = candidates[0]
+    if numeric_text(cell) != numeric_text(value):
+        return "wrong value at the frozen Word row and column"
+    if "".join(table[i]) not in compact(quote):
+        return "quotation omits the identified table row"
+    # Only a contiguous header and data prefix on the same page qualify.
+    # Refuse ambiguous, split, or wrapped tables for manual inspection.
+    starts = [(j, cell_boxes(line, table[0])) for j, line in enumerate(lines)
+              if cell_boxes(line, table[0])]
+    if len(starts) != 1 or starts[0][0] + i >= len(lines):
+        return "missing or ambiguous PDF table on the cited page"
+    start, head = starts[0]
+    if not within_grid(head, lines[start][1]):
+        return "PDF table column positions conflict with the visible header grid"
+    for k in range(1, i + 1):
+        line = lines[start+k]
+        if not aligned(head, cell_boxes(line, table[k]), line[1]):
+            return "PDF table cells or column positions differ from Word, or need manual inspection"
+
+
+def bound_problem(bindings, values, body, original, rendered, rectangles, lines):
+    """Require the value under each name in its own predeclared context."""
+    claims = body.get("claims", {})
+    if not isinstance(claims, dict) or not claims.keys() <= bindings.keys():
+        return "unexpected or invalid per-target quotation"
+    citations = [body["decision"], *claims.values()]
+    if any(not isinstance(c, dict) or not meaningful(c.get("quote")) for c in citations):
+        return "invalid or missing numerical quotation"
+    for label, placement in bindings.items():
+        evidence = claims.get(label, body["decision"])
+        if not isinstance(evidence, dict):
+            return f"{label}: invalid evidence"
+        num, raw = evidence.get("page"), evidence.get("quote")
+        if type(num) is not int or not 1 <= num <= len(rendered) or not meaningful(raw):
+            return f"{label}: missing page or quotation"
+        target = numeric_text(values[label])
+        if not _NUMBER.fullmatch(target) or any(c.isspace() for c in values[label].strip()):
+            return f"{label}: need one numeric token, with units in the context or header"
+        if compact(raw) not in compact(original) or compact(raw) not in compact(rendered[num-1]):
+            return f"{label}: quotation missing in Word or PDF"
+        if isinstance(placement, dict):
+            problem = cell_problem(placement, target, rectangles, lines[num-1], raw)
+            if problem:
+                return f"{label}: {problem}"
+            continue
+        quote = numeric_text(raw)
+        seen = list(quoted_numbers(raw, placement))
+        if target not in seen:
+            return f"{label}: value not attached to the frozen object or unit"
+        if any(v != target for c in citations
+               for v in quoted_numbers(c["quote"], placement)):
+            return f"{label}: conflicting readings or units in decision and cited evidence"
+        for text in (original, rendered[num-1]):
+            if not quotation_matches(text, quote):
+                return f"{label}: quotation changes or truncates a number or unit in Word or PDF"
+
+
+def check_calculation(proof, key, decision, evidence, root, read_json, sources=(), binding_sources=None):
     """Match a separately recomputed result to its inputs and the quoted claim."""
     filename = proof["output"]
     if filename not in evidence:
@@ -103,6 +383,10 @@ def check_calculation(proof, key, decision, evidence, root, read_json, sources=(
         if actual != expected:
             return ("recomputation target set differs from the frozen task"
                     f" (missing={sorted(expected-actual)}, unexpected={sorted(actual-expected)})")
+        if "bindings" in proof:
+            if not all(raw_value(v) for v in values.values()) or binding_sources is None:
+                return "missing bound values or document context"
+            return bound_problem(proof["bindings"], values, *binding_sources)
         values = list(values.values())
     if (not isinstance(values, list) or not values
             or not all(raw_value(v) and re.search(r"\d", v) for v in values)):
@@ -124,7 +408,10 @@ def word(path, *, raw=False):
     with ZipFile(path) as z:
         doc = ET.fromstring(z.read("word/document.xml"))
     body = doc.find(W + "body")
-    text = "".join(n.text or "" for n in body.iter() if n.tag in TEXT_TAGS)
+    # Formatting runs can split a unit (e.g. mm). A new paragraph cannot
+    # silently extend the last word on the previous line into a longer unit.
+    text = "".join("\n" if n.tag == W + "p" else n.text or ""
+                   for n in body.iter() if n.tag in TEXT_TAGS or n.tag == W + "p").lstrip("\n")
     return (text if raw else compact(text)), list(body.iter(W + "tbl"))
 
 
@@ -183,14 +470,22 @@ def check_added(t):
     """Direct Word properties only. Unknown/inherited formatting needs review."""
     issues = Counter()
     edges = t.find(W + "tblPr/" + W + "tblBorders")
-    active = {e.tag.removeprefix(W) for e in (() if edges is None else edges)
-              if e.get(W + "val") not in (None, "nil", "none") and e.get(W + "sz") != "0"}
-    if not ({"top", "bottom"} <= active and active & {"left", "start"} and active & {"right", "end"}):
-        issues["missing outer border"] += 1
-    first = t.find(W + "tr")
+    active = active_borders(edges)
+    rows = t.findall(W + "tr")
+    first = rows[0] if rows else None
+    grid = {"top", "bottom"} <= active and active & {"left", "start"} and active & {"right", "end"}
+    if not grid:
+        if active != {"top", "bottom"} or len(rows) < 2:
+            issues["missing outer border"] += 1
+        elif not has_three_rules(rows):
+            issues["incomplete or extra three-line table rule"] += 1
     if first is None:
         issues["missing header row"] += 1
     else:
+        head = first.findall(W + "tc")
+        if not head or any(not any(n.tag in TEXT_TAGS and (n.text or "").strip()
+                                   for n in in_table(cell)) for cell in head):
+            issues["empty header cell"] += 1
         for r in in_table(first):
             if r.tag == W + "r" and any((q.text or "").strip() for q in r.findall(W + "t")):
                 b = r.find(W + "rPr/" + W + "b")
@@ -244,9 +539,10 @@ def check_spec(plan):
         return ["acceptance.reports: freeze document paths and per-point probes first"]
     if spec.get("author") not in {a["id"] for a in plan["agents"]}:
         errors.append("acceptance.author: identify the author on the planning team")
-    if "coverage" in spec and spec["coverage"] != "named":
-        errors.append("acceptance.coverage: use named or omit for legacy diagnostics")
-    named = spec.get("coverage") == "named"
+    if "coverage" in spec and spec["coverage"] not in ("named", "bound"):
+        errors.append("acceptance.coverage: use bound, named or omit for legacy diagnostics")
+    bound = spec.get("coverage") == "bound"
+    named = bound or spec.get("coverage") == "named"
     targets = set()
     for key, doc in reports.items():
         fixed = doc.get("fixed_tables")
@@ -279,6 +575,11 @@ def check_spec(plan):
                 if (not isinstance(labels, list) or not labels or not all(map(meaningful, labels))
                         or len({compact(v).casefold() for v in labels}) != len(labels)):
                     errors.append(key + ": freeze distinct measurement names before verification")
+            if "bindings" in proof and not bound:
+                errors.append(key + ": cannot downgrade bindings to legacy or named coverage")
+            if bound and (not isinstance(labels, list) or not all(map(raw_value, labels))
+                          or not valid_bindings(proof.get("bindings"), labels)):
+                errors.append(key + ": freeze a local context or row and column for each result")
             sources, output = proof.get("inputs"), proof.get("output")
             if (not isinstance(sources, list) or not all(raw_value(k) for k in sources)
                     or record not in sources or len(sources) != len(set(sources))
@@ -358,6 +659,23 @@ def check_trace(plan, result, root, read_json):
                                         if "targets" in p["show"].get("calculation", {})}
         details[rid]["manual_review"] = {p["id"]: p["show"]["manual_reason"] for p in checks
                                          if "manual_reason" in p["show"]}
+        bound = spec.get("coverage") == "bound"
+        rectangles, lines = [], []
+        if bound:
+            if invalid_table_tail(tables):
+                errors.append(rid + ": add the missing paragraph after a nested Word table")
+            details[rid]["value_bindings"] = {p["id"]: p["show"]["calculation"]["bindings"]
+                                               for p in checks if "calculation" in p["show"]}
+            simple = [t for i, t in enumerate(tables, 1) if i not in fixed
+                      and active_borders(t.find(W + "tblPr/" + W + "tblBorders")) == {"top", "bottom"}]
+            if simple or any(isinstance(slot, dict) for mapping in details[rid]["value_bindings"].values()
+                             for slot in mapping.values()):
+                rectangles = list(word_rectangles(tables))
+                lines = list(pdf_lines(root / pdf))
+                for t in simple:
+                    for table in word_rectangles([t]):
+                        if len(table[0]) > 1 and not middle_rule(table[0], lines):
+                            errors.append(rid + ": check the three-line table header separator in the PDF")
         responses = note.get("findings", {})
         if set(responses) != {p["id"] for p in checks}:
             errors.append(rid + ": independent reading tasks incomplete")
@@ -394,7 +712,8 @@ def check_trace(plan, result, root, read_json):
                 quotes.append(q)
                 if role == "decision" and "calculation" in link:
                     problem = check_calculation(link["calculation"], k, raw, evidence, root, read_json,
-                                                (original, rendered[num-1]))
+                                                (original, rendered[num-1]),
+                                                (item["body"], original, rendered, rectangles, lines))
                     if problem:
                         errors.append(f"{k}: {problem}")
     return errors, details

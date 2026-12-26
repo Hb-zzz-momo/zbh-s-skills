@@ -22,13 +22,32 @@ test_unchosen_bonus (test_lab_plan.GateTests.test_unchosen_bonus) ... ok
 test_unresolved_proposal (test_lab_plan.GateTests.test_unresolved_proposal) ... ok
 test_valid_record (test_lab_plan.GateTests.test_valid_record) ... ok
 test_whitespace (test_lab_plan.GateTests.test_whitespace) ... ok
+test_adjacent_cells_and_split_header (test_report_acceptance.Bindings.test_adjacent_cells_and_split_header) ... ok
+test_boundary_and_coordinate_pair (test_report_acceptance.Bindings.test_boundary_and_coordinate_pair) ... ok
+test_chinese_fullwidth_colon_has_the_same_unit_check (test_report_acceptance.Bindings.test_chinese_fullwidth_colon_has_the_same_unit_check) ... ok
+test_compound_unit_and_quote_truncation (test_report_acceptance.Bindings.test_compound_unit_and_quote_truncation) ... ok
+test_grid_bounds_include_outer_rules_and_header_cells (test_report_acceptance.Bindings.test_grid_bounds_include_outer_rules_and_header_cells) ... ok
+test_rectangle_cells_keep_all_visible_sides (test_report_acceptance.Bindings.test_rectangle_cells_keep_all_visible_sides) ... ok
+test_reject_conflicting_claims_allow_summary (test_report_acceptance.Bindings.test_reject_conflicting_claims_allow_summary) ... ok
+test_reorder_is_not_swap (test_report_acceptance.Bindings.test_reorder_is_not_swap) ... ok
+test_same_number_must_belong_to_both_entities (test_report_acceptance.Bindings.test_same_number_must_belong_to_both_entities) ... ok
+test_table_key_and_page_geometry (test_report_acceptance.Bindings.test_table_key_and_page_geometry) ... ok
+test_visible_separator_must_span_the_text (test_report_acceptance.Bindings.test_visible_separator_must_span_the_text) ... ok
+test_word_unit_matches_across_runs_but_stops_at_a_paragraph (test_report_acceptance.Bindings.test_word_unit_matches_across_runs_but_stops_at_a_paragraph) ... ok
+test_wrong_unit_on_summary_page_and_compact_si_units (test_report_acceptance.Bindings.test_wrong_unit_on_summary_page_and_compact_si_units) ... ok
 test_nested_table_checked_separately (test_report_acceptance.Integrity.test_nested_table_checked_separately) ... ok
 test_real_category_values_are_not_review_verdicts (test_report_acceptance.Integrity.test_real_category_values_are_not_review_verdicts) ... ok
 test_word_equation_interleaved_in_text_is_checked_in_order (test_report_acceptance.Integrity.test_word_equation_interleaved_in_text_is_checked_in_order) ... ok
 test_all_recomputed_values_must_be_present (test_report_acceptance.ReportTests.test_all_recomputed_values_must_be_present) ... ok
 test_authorized_blue_fixed_title_and_plain_added_table (test_report_acceptance.ReportTests.test_authorized_blue_fixed_title_and_plain_added_table) ... ok
 test_blue_header (test_report_acceptance.ReportTests.test_blue_header) ... ok
+test_bound_citation_cannot_claim_wrong_page_or_unknown_label (test_report_acceptance.ReportTests.test_bound_citation_cannot_claim_wrong_page_or_unknown_label) ... ok
+test_bound_cli_requires_declared_bindings (test_report_acceptance.ReportTests.test_bound_cli_requires_declared_bindings) ... ok
+test_bound_label_requires_numeric_token (test_report_acceptance.ReportTests.test_bound_label_requires_numeric_token) ... ok
+test_bound_rejects_cell_that_ends_in_a_nested_table (test_report_acceptance.ReportTests.test_bound_rejects_cell_that_ends_in_a_nested_table) ... ok
+test_bound_rejects_generic_number_and_wrong_object (test_report_acceptance.ReportTests.test_bound_rejects_generic_number_and_wrong_object) ... ok
 test_cannot_protect_an_added_table_by_switching_ordinals (test_report_acceptance.ReportTests.test_cannot_protect_an_added_table_by_switching_ordinals) ... ok
+test_complete_and_broken_three_line_table (test_report_acceptance.ReportTests.test_complete_and_broken_three_line_table) ... ok
 test_count_must_not_match_inside_another_number (test_report_acceptance.ReportTests.test_count_must_not_match_inside_another_number) ... ok
 test_coverage_lists_the_points_not_checked_for_values (test_report_acceptance.ReportTests.test_coverage_lists_the_points_not_checked_for_values) ... ok
 test_duplicate_elsewhere_is_still_detected (test_report_acceptance.ReportTests.test_duplicate_elsewhere_is_still_detected) ... ok
@@ -68,6 +87,7 @@ test_unknown_or_missing_readback_is_blocking (test_report_acceptance.ReportTests
 test_colored_empty_run_in_table (test_report_format.FormatTest.test_colored_empty_run_in_table) ... ok
 test_direct_role_rule_mismatch (test_report_format.FormatTest.test_direct_role_rule_mismatch) ... ok
 test_empty_role_policy_is_rejected (test_report_format.FormatTest.test_empty_role_policy_is_rejected) ... ok
+test_exponent_split_across_lines_needs_visual_review (test_report_format.FormatTest.test_exponent_split_across_lines_needs_visual_review) ... ok
 test_extra_text_and_shading (test_report_format.FormatTest.test_extra_text_and_shading) ... ok
 test_fixed_colors_screenshot_and_reused_crop (test_report_format.FormatTest.test_fixed_colors_screenshot_and_reused_crop) ... ok
 test_invisible_markup_requires_review (test_report_format.FormatTest.test_invisible_markup_requires_review) ... ok
@@ -79,6 +99,7 @@ test_nonprinting_paragraph_mark_is_inventoried_separately (test_report_format.Fo
 test_same_palette_extra_colored_answer (test_report_format.FormatTest.test_same_palette_extra_colored_answer) ... ok
 test_stale_export_even_when_words_present (test_report_format.FormatTest.test_stale_export_even_when_words_present) ... ok
 test_stretch_after_crop (test_report_format.FormatTest.test_stretch_after_crop) ... ok
+test_styled_detached_digit_needs_review (test_report_format.FormatTest.test_styled_detached_digit_needs_review) ... ok
 test_template_line_is_not_an_unreadable_picture (test_report_format.FormatTest.test_template_line_is_not_an_unreadable_picture) ... ok
 test_unknown_image_does_not_pass (test_report_format.FormatTest.test_unknown_image_does_not_pass) ... ok
 test_unreadable_input (test_report_format.FormatTest.test_unreadable_input) ... ok
@@ -127,6 +148,6 @@ test_valid_verified_record (test_validate.RegisterTests.test_valid_verified_reco
 test_wrong_course_rejected (test_validate.RegisterTests.test_wrong_course_rejected) ... ok
 
 ----------------------------------------------------------------------
-Ran 127 tests in 24.211s
+Ran 148 tests in 55.365s
 
 OK

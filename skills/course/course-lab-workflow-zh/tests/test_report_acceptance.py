@@ -83,6 +83,133 @@ class Integrity(unittest.TestCase):
             self.assertEqual(trace.check_added(nested), {"shading 9ABBFF": 1})
 
 
+class Bindings(unittest.TestCase):
+    @staticmethod
+    def problem(words, decision=None, source=None):
+        templates = {key: [key + "为{value}秒", "两组均为{value}秒"] for key in ("东", "西")}
+        shared = dict(page=1, quote=words)
+        body = dict(decision=dict(page=1, quote=decision or words),
+                    claims={key: shared for key in templates})
+        text = source or words + (decision or "")
+        return trace.bound_problem(templates, {"东": "3", "西": "4"}, body, text, [text], [], [])
+
+    def test_reorder_is_not_swap(self):
+        self.assertIsNone(self.problem("西为4秒，东为3秒。"))
+        self.assertIn("not attached", self.problem("东为4秒，西为3秒。"))
+
+    def test_same_number_must_belong_to_both_entities(self):
+        b = {"a": ["甲为{value}", "甲乙均为{value}"], "b": ["乙取{value}", "甲乙均为{value}"]}
+        def run(q):
+            return trace.bound_problem(b, {"a": "7", "b": "7"}, {"decision": dict(page=1, quote=q)},
+                                       q, [q], [], [])
+        self.assertIn("not attached", run("甲为7"))
+        self.assertIsNone(run("甲乙均为7"))
+        self.assertIsNone(run("甲为7，乙取7"))
+
+    def test_reject_conflicting_claims_allow_summary(self):
+        good = "东为3秒，西为4秒。"
+        self.assertIsNone(self.problem(good, "前一组耗时更短。"))
+        self.assertIn("conflicting", self.problem(good, "本次东为4秒，西为3秒。"))
+        self.assertIn("conflicting", self.problem("上轮" + good + "本次东为4秒，西为3秒。"))
+        self.assertIn("conflicting", self.problem("两组均为3秒。两组均为4秒。"))
+
+    def test_compound_unit_and_quote_truncation(self):
+        for suffix in ("/辆", "／人", "∕辆", "⁄人", "²", "·人"):
+            self.assertIn("not attached", self.problem(f"东为3秒{suffix}，西为4秒。"))
+            self.assertIn("truncates", self.problem("东为3秒，西为4秒", source=f"东为3秒，西为4秒{suffix}"))
+        self.assertIsNone(self.problem("东为3秒，西为4秒。", source="东为3秒，西为4秒。每轮复测。"))
+
+    def test_wrong_unit_on_summary_page_and_compact_si_units(self):
+        self.assertIn("conflicting", self.problem("东为3秒，西为4秒。", "东为3毫秒，西为4秒。"))
+        pattern = ["position={value}m"]
+        for text in ("position=3 mm", "position=3m/s", "position=3 cm"):
+            self.assertNotIn("3", list(trace.quoted_numbers(text, pattern)))
+        self.assertEqual(list(trace.quoted_numbers("position=3 m and rising", pattern)), ["3"])
+        self.assertTrue(trace.quotation_matches("3 m and rising", "3m"))
+        self.assertFalse(trace.quotation_matches("3 mm and rising", "3m"))
+
+    def test_chinese_fullwidth_colon_has_the_same_unit_check(self):
+        for mark in (":", "："):
+            key = ["时间" + mark + "{value}秒"]
+            self.assertEqual(list(trace.quoted_numbers("时间" + mark + "3秒", key)), ["3"])
+            self.assertEqual(list(trace.quoted_numbers("时间" + mark + "3毫秒", key)), [None])
+
+    def test_word_unit_matches_across_runs_but_stops_at_a_paragraph(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "unit.docx"
+            for middle, expected in [("</w:p><w:p>", True), ("", False)]:
+                save_word(path, "<w:p><w:r><w:t>3 m</w:t></w:r>" + middle
+                          + "<w:r><w:t>m Note</w:t></w:r></w:p>")
+                raw, _ = trace.word(path, raw=True)
+                self.assertEqual(trace.quotation_matches(raw, "3m"), expected)
+                self.assertEqual(trace.word(path)[0], "3mmNote")
+
+    @unittest.skipIf(pdf is None, "needs PyMuPDF")
+    def test_rectangle_cells_keep_all_visible_sides(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "table.pdf"
+            with pdf.open() as doc:
+                page = doc.new_page()
+                for j, words in enumerate((("A", "B"), ("3", "4"))):
+                    for i, text in enumerate(words):
+                        x, y = 20 + 80*i, 30 + 40*j
+                        page.draw_rect((x, y, x+80, y+40), color=(0, 0, 0))
+                        page.insert_text((x+10, y+20), text)
+                doc.save(str(path))
+            header, data = next(iter(trace.pdf_lines(path)))
+            self.assertEqual(header[1], [20, 100, 180])
+            self.assertTrue(trace.middle_rule(["A", "B"], [[header, data]]))
+            head, cells = trace.cell_boxes(header, ["A", "B"]), trace.cell_boxes(data, ["3", "4"])
+            self.assertTrue(trace.aligned(head, cells, data[1]))
+            self.assertFalse(trace.aligned([head[0], (85, 91)], cells, data[1]))
+            self.assertFalse(trace.aligned(head, [cells[0], (190, 201)], data[1]))
+
+    def test_grid_bounds_include_outer_rules_and_header_cells(self):
+        dividers = [25, 95, 180]
+        head = [(50, 80), (112, 155)]
+        boxes = [(45, 64), (150, 170)]
+        self.assertTrue(trace.aligned(head, boxes, dividers))
+        self.assertFalse(trace.aligned(head, [(45, 64), (188, 200)], dividers))
+        self.assertFalse(trace.aligned([(50, 80), (87, 102)], boxes, dividers))
+        self.assertFalse(trace.aligned([(16, 20), (112, 155)], boxes, dividers))
+
+    def test_visible_separator_must_span_the_text(self):
+        head = [(15, 20, "A"), (45, 52, "B")]
+        for present, rules in [(True, [(13, 5, 32), (13, 32.2, 75)]),
+                               (False, [(13, 5, 32), (13, 42, 75)]),
+                               (False, [(27, 5, 80)]), (False, [])]:
+            page = [(head, [], 10, rules), ([(24, 26, "7")], [], 22, rules)]
+            self.assertEqual(trace.middle_rule(["A", "B"], [page]), present)
+
+    def test_boundary_and_coordinate_pair(self):
+        pattern = ["(1,2)结果为{value}"]
+        self.assertEqual(list(trace.quoted_numbers(trace.numeric_text("(1, 2) 结果为−3.12%"), pattern)),
+                         ["-3.12%"])
+        for text in ("-3", "1,003", "1e-3", "1/3", "3%", "3.1"):
+            self.assertNotIn("3", trace.quoted_numbers("(1,2)结果为" + text, pattern))
+
+    def test_table_key_and_page_geometry(self):
+        row = {"site": "X"}
+        pos = {"row": row, "column": "total"}
+        tbl = [["site", "total", "rate"], ["X", "3", "4"]]
+        header = ([(10, 20, "site"), (40, 60, "total"), (120, 140, "rate")], [])
+        def match(x=130, rules=(), rects=None, quote="X 3 4"):
+            data = ([(12, 18, "X"), (50, 58, "3"), (x, x+8, "4")], rules)
+            return trace.cell_problem(pos, "3", rects or [tbl], [header, data], quote)
+        self.assertIsNone(match())
+        self.assertIsNone(match(125, [30, 100]))
+        self.assertIn("positions", match(66))
+        self.assertIn("positions", match(94, [30, 105]))
+        self.assertIn("ambiguous", match(rects=[tbl, tbl]))
+        self.assertIn("omits", match(quote="X 3"))
+        self.assertIn("wrong value", match(rects=[[tbl[0], ["X", "4", "3"]]]))
+
+    def test_adjacent_cells_and_split_header(self):
+        row = ([(5, 13, "A"), (20, 28, "B"), (40, 48, "3"), (60, 68, "4")], [])
+        self.assertEqual(trace.cell_boxes(row, ["AB", "3", "4"]), [(5, 28), (40, 48), (60, 68)])
+        self.assertIsNone(trace.cell_boxes(([(5, 25, "34")], []), ["3", "4"]))
+
+
 @unittest.skipIf(pdf is None, "readback tests need PyMuPDF")
 class ReportTests(unittest.TestCase):
     def setUp(self):
@@ -267,6 +394,79 @@ class ReportTests(unittest.TestCase):
         self.spec["calculation"]["targets"] = ["correct count"]
         self.proof["values"] = {"correct count": "3"}
         self.save_calculation()
+
+    def bound(self):
+        self.named()
+        self.p["acceptance"]["coverage"] = "bound"
+        self.spec["calculation"]["bindings"] = {"correct count": ["The result is {value}"]}
+
+    def test_bound_cli_requires_declared_bindings(self):
+        self.named()
+        self.assertIn("require-bindings", str(self.run_cli("--require-bindings")["errors"]))
+        self.bound()
+        self.assertEqual(self.run_cli("--require-bindings")["status"], "REPORT_TRACE_OK")
+        self.assertEqual(self.run_cli("--require-coverage")["status"], "REPORT_TRACE_OK")
+        self.assertIn("require-bindings", str(self.run_cli("--require-bindings", "--structure-only")["errors"]))
+        self.p["acceptance"]["coverage"] = "named"
+        self.block("cannot downgrade")
+
+    def test_bound_rejects_generic_number_and_wrong_object(self):
+        self.bound()
+        group = self.spec["calculation"]["bindings"]
+        for invalid in [["{value}"], ["count {value} / {value}"], ["count {other}"], [],
+                        dict(row={"label": "item"}, column="label")]:
+            with self.subTest(invalid=invalid):
+                group["correct count"] = invalid
+                self.block("freeze a local context")
+        group["correct count"] = ["My result is {value}"]
+        self.block("not attached")
+
+    def test_bound_label_requires_numeric_token(self):
+        self.bound()
+        self.proof["values"]["correct count"] = "The result is 3"
+        self.save_calculation()
+        self.block("one numeric token")
+
+    def test_bound_citation_cannot_claim_wrong_page_or_unknown_label(self):
+        self.bound()
+        self.cite["claims"] = {"not a target": dict(page=1, quote="The result is 3")}
+        self.block("unexpected or invalid")
+        self.cite["claims"] = {"correct count": dict(page=1, quote="The result is 3")}
+        self.block("quotation missing")
+        self.cite["claims"]["correct count"]["page"] = 2
+        self.assertEqual(self.run_cli()["status"], "REPORT_TRACE_OK")
+        self.answer["verdict"] = "gap"
+        self.block("independent reader")
+
+    def test_bound_rejects_cell_that_ends_in_a_nested_table(self):
+        self.bound()
+        for tail in ("", "<w:p/>"):
+            nested = table("Outer").replace("</w:tc>", table("Inner") + tail + "</w:tc>")
+            save_word(self.docx, self.fixed + nested + self.ops)
+            if tail:
+                self.assertEqual(self.run_cli()["status"], "REPORT_TRACE_OK")
+            else:
+                self.block("paragraph after a nested")
+
+    def test_complete_and_broken_three_line_table(self):
+        self.bound()
+        rule = '<w:tcBorders><w:bottom w:val="single" w:color="000000"/></w:tcBorders>'
+        head = table("Label", edges=("top", "bottom"))
+        data = table("row")
+        grid = head.replace("<w:tcPr>", "<w:tcPr>" + rule).replace(
+            "</w:tbl>", data[data.index("<w:tr>"):])
+        save_word(self.docx, self.fixed + grid + self.ops)
+        self.assertEqual(self.run_cli()["status"], "REPORT_TRACE_OK")
+        alt = grid.replace(rule, "").replace("<w:tcPr>", "<w:tcPr>" + rule.replace("bottom", "top"))
+        # Keep only the first data row's top, not a top border on every row.
+        alt = alt.replace(rule.replace("bottom", "top"), "", 1)
+        save_word(self.docx, self.fixed + alt + self.ops)
+        self.assertEqual(self.run_cli()["status"], "REPORT_TRACE_OK")
+        for variant, reason in ((grid.replace(rule, ""), "three-line table"),
+                                (grid.replace("Label", ""), "empty header cell"),
+                                (grid.replace("000000", "A8B5C1"), "border A8B5C1")):
+            save_word(self.docx, self.fixed + variant + self.ops)
+            self.block(reason)
 
     def test_named_record_works(self):
         self.named()

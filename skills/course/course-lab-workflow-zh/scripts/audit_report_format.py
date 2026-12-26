@@ -116,16 +116,42 @@ def read_word(raw):
     return paragraphs, texts, images, decorations, nonprinting
 
 
-def read_pdf(raw):
+def script_pairs(raw):
+    """Look for a directly formatted Word script detached from its literal base."""
+    with ZipFile(io.BytesIO(raw)) as z:
+        doc = ET.fromstring(z.read("word/document.xml"))
+    pairs = set()
+    for p in doc.findall(".//w:p", NS):
+        prev = ""
+        for r in p.findall(".//w:r", NS):
+            value = compact("".join(t.text or "" for t in r.findall("w:t", NS)))
+            align = attrs(r.find("w:rPr/w:vertAlign", NS)).get("val")
+            if value and prev and align in ("superscript", "subscript"):
+                pairs.add((prev[-8:], value[:8]))
+            if value:
+                prev = value
+    return pairs
+
+
+def read_pdf(raw, scripts=()):
     import pymupdf
 
     colors, fonts, vectors = defaultdict(str), defaultdict(set), defaultdict(set)
-    text = []
+    text, leading_scripts, previous = [], [], ""
     with pymupdf.open(stream=raw, filetype="pdf") as pdf:
         for i, page in enumerate(pdf, 1):
             text.append(compact(page.get_text()))
             for block in page.get_text("dict", flags=0)["blocks"]:
                 for line in block.get("lines", []):
+                    # Compact text equality alone misses a detached unit exponent.
+                    # A separate math span or PDF text object is only a review cue.
+                    first = "".join(s["text"] for s in line["spans"]).lstrip()
+                    if not first:
+                        continue
+                    if (first[0] in "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀₁₂₃₄₅₆₇₈₉₊₋"
+                            or any(previous.endswith(a) and compact(first).startswith(b) for a, b in scripts)):
+                        leading_scripts.append(dict(page=i, xy=[round(v, 1) for v in line["bbox"][:2]]))
+                    previous = compact(first)
                     for s in line["spans"]:
                         value = compact(s["text"])
                         if value:
@@ -138,7 +164,7 @@ def read_pdf(raw):
                         key = "".join("%02X" % round(x*255) for x in rgb)
                         if key not in ("000000", "FFFFFF"):
                             vectors[kind + ":" + key].add(i)
-    info = dict(pages=len(text), colors={k: len(v) for k, v in colors.items()},
+    info = dict(pages=len(text), leading_scripts=leading_scripts, colors={k: len(v) for k, v in colors.items()},
                 fonts={k: sorted(v) for k, v in fonts.items()},
                 vectors={k: sorted(v) for k, v in vectors.items()})
     return info, colors, "".join(text)
@@ -198,9 +224,11 @@ def audit(args):
         return {"images": images}
     base, output = Path(args.template_pdf).read_bytes(), Path(args.pdf).read_bytes()
     template, fixed, source = read_pdf(base)
-    report, used, text = read_pdf(output)
+    report, used, text = read_pdf(output, script_pairs(raw))
     flags = {}
     roles = {}
+    if report["leading_scripts"]:
+        flags["line_initial_script"] = report["leading_scripts"]
     if args.rules:
         rules = json.loads(Path(args.rules).read_text(encoding="utf-8-sig"))
         mismatches = check_roles(rules, paragraphs)
