@@ -1,4 +1,4 @@
-"""Check planning records only. Never contact agents or change the experiment."""
+"""Check lab plans and traceable report evidence. Read-only, never execute student code."""
 from __future__ import annotations
 
 import argparse
@@ -42,13 +42,24 @@ def example():
                     "requirement": "<一条可独立判定的要求>", "teacher": None, "internal": 2,
                     "step": "S1", "check": "<独立检查动作>", "pass": "<具体通过界限>",
                     "loss": "<不满足时扣分或阻断规则>", "evidence": "<原始文件及定位>",
-                    "where": "<报告栏目或包外位置>"}],
+                    "where": "<报告栏目或包外位置>",
+                    "show": {"report": "R", "reject": "<哪种似是而非的回答应拦下>",
+                             "record": "明细.csv", "columns": ["组", "行"], "observe": ["读数"],
+                             "expected_key": {"组": "甲", "行": "8"}}}],
+        "acceptance": {"author": "<作者 Agent ID>", "reports": {
+            "R": {"docx": "成稿.docx", "pdf": "同版.pdf", "fixed_tables": [1, 2]}}},
+        "报告核验": "每个在正文考核的点须有 show，结果须有 body 和读者记录。见 references/report-acceptance.md。",
         "说明": "无模板时 template 置空并填 feedback。未选项填 skip 理由并置 internal 为 0。条件项填 trigger。"
               "非报告实验 report 为 false。originals 列出题目，revisions 填计划修订编号，首次制作可用空数组。外部项未核实时用 ok=false 并注明 remaining。编码 UTF-8，路径相对计划目录，时间带时区。",
         "结果文件示意": {"plan_sha256": "<冻结的计划文件SHA256>", "started": "2026-01-01T13:05:00+08:00",
-                      "evidence": {"检查记录.txt": "<SHA256>", "改前.txt": "<SHA256>"},
+                      "reader_record": "首读.json",
+                      "evidence": {k: "<SHA256>" for k in ("成稿.docx", "同版.pdf", "首读.json", "明细.csv",
+                                                           "检查记录.txt", "改前.txt")},
                       "items": {"P1": {"actual": "<实测数值及定位>", "where": "<页码或附件>",
-                                       "evidence": "检查记录.txt", "ok": True}},
+                                       "evidence": "明细.csv", "ok": True,
+                                       "row": {"组": "甲", "行": "8", "读数": "0.19"},
+                                       "body": {"action": {"page": 2, "quote": "<操作原句>"},
+                                                "decision": {"page": 3, "quote": "<判读原句>"}}}},
                       "formats": {r: {"actual": "<源属性与渲染逐项实测>", "evidence": "检查记录.txt",
                                      "ok": True} for r in STYLES},
                       "changes": [{"id": "N1", "before_evidence": "改前.txt", "before": "<问题>", "change": "<改动>", "check": "<复验方法和界限>",
@@ -232,6 +243,8 @@ def main():
     a.add_argument("--stage", choices=("execute", "report", "accept"), default="execute")
     a.add_argument("--results", type=Path)
     a.add_argument("--example", action="store_true")
+    a.add_argument("--structure-only", action="store_true",
+                   help="diagnose legacy/non-Word plans, explicitly skip report evidence checks")
     args = a.parse_args()
     if args.example:
         print(json.dumps(example(), ensure_ascii=False, indent=2))
@@ -248,12 +261,23 @@ def main():
         def read(p):
             return json.loads(p.read_text(encoding="utf-8-sig"), object_pairs_hook=check_keys)
         data = read(args.plan)
-        errors = validate(data, args.plan.resolve().parent, args.stage,
-                          read(args.results) if args.results else None, digest(args.plan))
-    except (AttributeError, ValueError, OSError, KeyError, TypeError, OverflowError) as e:
+        result = read(args.results) if args.results else None
+        root = args.plan.resolve().parent
+        errors = validate(data, root, args.stage, result, digest(args.plan))
+        status, details = "STRUCTURE_OK", {}
+        if data.get("report") and not args.structure_only and not errors:
+            # A missing template can block writing without blocking the experiment.
+            if args.stage != "execute" or data.get("acceptance") is not None:
+                from check_report_acceptance import check_spec, check_trace
+                errors += check_spec(data)
+                if not errors and args.stage == "accept":
+                    errors, details = check_trace(data, result, root, read)
+                    status = "REPORT_TRACE_OK"
+    except (AttributeError, ValueError, OSError, KeyError, TypeError, OverflowError, ImportError) as e:
         print(json.dumps({"status": "INPUT_ERROR", "error": str(e)}, ensure_ascii=False))
         return 2
-    print(json.dumps({"stage": args.stage, "status": "BLOCK" if errors else "STRUCTURE_OK",
+    print(json.dumps({"stage": args.stage, "status": "BLOCK" if errors else status,
+                      "report_trace": details or "NOT_ASSESSED", "human_review_required": True,
                       "errors": errors, "report": data.get("report"),
                       "external": [r.get("id") for r in data.get("points", []) if r.get("kind") == "external"]
                       }, ensure_ascii=False))

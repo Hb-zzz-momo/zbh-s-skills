@@ -11,6 +11,7 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 NS = {
+    "m": "http://schemas.openxmlformats.org/officeDocument/2006/math",
     "w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
     "wp": "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",
     "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
@@ -64,6 +65,8 @@ def image_info(z, shape, targets):
 
 def read_word(raw):
     paragraphs, texts, images, decorations, nonprinting = [], [], [], [], []
+    text_tags = {"{%s}t" % NS[key] for key in ("w", "m")}
+    run_tags = {"{%s}r" % NS[key] for key in ("w", "m")}
     with ZipFile(io.BytesIO(raw)) as z:
         root = ET.fromstring(z.read("word/document.xml"))
         path = "word/_rels/document.xml.rels"
@@ -80,7 +83,8 @@ def read_word(raw):
                 if style.get("val") not in ("nil", "none") and style not in decorations:
                     decorations.append(style)
         for n, p in enumerate(root.iter("{%s}p" % NS["w"]), 1):
-            text = compact("".join(t.text or "" for t in p.findall(".//w:t", NS)))
+            # Word may interleave ordinary text with inline or displayed OMML.
+            text = compact("".join(t.text or "" for t in p.iter() if t.tag in text_tags))
             for elem in p:
                 if elem.tag == "{%s}pPr" % NS["w"]:
                     kind = "paragraph_mark"
@@ -99,8 +103,8 @@ def read_word(raw):
                 return attrs(p.find("w:pPr/w:" + tag, NS))
             texts.append((n, text, p.find("w:pPr/w:numPr", NS) is not None))
             runs = []
-            for run in p.findall(".//w:r", NS):
-                if not any(compact(t.text or "") for t in run.findall("w:t", NS)):
+            for run in p.iter():
+                if run.tag not in run_tags or not any(compact(t.text or "") for t in run if t.tag in text_tags):
                     continue
                 style = {k: attrs(run.find("w:rPr/w:" + k, NS))
                          for k in ("rStyle", "rFonts", "sz", "b", "i", "u", "color")}
@@ -232,6 +236,7 @@ def audit(args):
     return dict(status="REVIEW" if flags else "NO_AUTOMATIC_FLAGS", flags=flags,
                 sha256=hashes, roles=roles, nonprinting=nonprinting, template=template, pdf=report, paragraphs=paragraphs, images=images,
                 manual_checks=["native export provenance and version", "template roles and fixed text",
+                               "equation layout, fractions, scripts and reading order",
                                "inherited styles, fonts, spacing, colors, empty runs, paragraph marks and numbering",
                                "all pages, headers, footers, tables, screenshots and print readability"])
 

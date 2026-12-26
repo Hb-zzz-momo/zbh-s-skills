@@ -1,0 +1,1 @@
+PASS: table geometry, unavailable width, caption candidates
