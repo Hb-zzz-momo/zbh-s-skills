@@ -47,12 +47,14 @@ def example():
                              "record": "明细.csv", "columns": ["组", "行"], "observe": ["读数"],
                              "expected_key": {"组": "甲", "行": "8"},
                              "calculation": {"method": "按组计算前七行最小值并复核第八行是否首次达标",
+                                             "targets": ["此前最小值", "首达行", "本行读数"],
                                              "inputs": ["明细.csv"], "output": "复算.json"}}}],
         "复算文件示例": {"P1": {"method": "按组计算前七行最小值并复核第八行是否首次达标",
-                            "inputs": {"明细.csv": "<SHA256>"}, "values": ["0.21", "第8行", "0.19"]}},
-        "acceptance": {"author": "<作者 Agent ID>", "reports": {
+                            "inputs": {"明细.csv": "<SHA256>"},
+                            "values": {"此前最小值": "0.21", "首达行": "第8行", "本行读数": "0.19"}}},
+        "acceptance": {"coverage": "named", "author": "<作者 Agent ID>", "reports": {
             "R": {"docx": "成稿.docx", "pdf": "同版.pdf", "fixed_tables": [1, 2]}}},
-        "报告核验": "每个在正文考核的点须有 show，结果须有 body 和读者记录。可复算量值用 calculation，非量化点不填该字段，另核内容。见 references/report-acceptance.md。",
+        "报告核验": "每个在正文考核的点须有 show，结果须有 body 和读者记录。可复算量值用 calculation，非量化点在 show.manual_reason 说明人工检查理由和动作。见 references/report-acceptance.md。",
         "说明": "无模板时 template 置空并填 feedback。未选项填 skip 理由并置 internal 为 0。条件项填 trigger。"
               "非报告实验 report 为 false。originals 列出题目，revisions 填计划修订编号，首次制作可用空数组。外部项未核实时用 ok=false 并注明 remaining。编码 UTF-8，路径相对计划目录，时间带时区。",
         "结果文件示意": {"plan_sha256": "<冻结的计划文件SHA256>", "started": "2026-01-01T13:05:00+08:00",
@@ -247,6 +249,8 @@ def main():
     a.add_argument("--stage", choices=("execute", "report", "accept"), default="execute")
     a.add_argument("--results", type=Path)
     a.add_argument("--example", action="store_true")
+    a.add_argument("--require-coverage", action="store_true",
+                   help="require a named report plan; block legacy and structure-only fallback")
     a.add_argument("--structure-only", action="store_true",
                    help="diagnose legacy/non-Word plans, explicitly skip report evidence checks")
     args = a.parse_args()
@@ -269,6 +273,9 @@ def main():
         root = args.plan.resolve().parent
         errors = validate(data, root, args.stage, result, digest(args.plan))
         status, details = "STRUCTURE_OK", {}
+        coverage = (data.get("acceptance") or {}).get("coverage")
+        if args.require_coverage and (args.structure_only or not data.get("report") or coverage != "named"):
+            errors.append("require-coverage: a named report plan is required without structure-only")
         if data.get("report") and not args.structure_only and not errors:
             # A missing template can block writing without blocking the experiment.
             if args.stage != "execute" or data.get("acceptance") is not None:

@@ -97,6 +97,13 @@ def check_calculation(proof, key, decision, evidence, root, read_json, sources=(
             not digest or digest != evidence.get(path) for path, digest in inputs.items()):
         return "recomputation inputs are missing or stale"
     values = row.get("values")
+    if "targets" in proof:
+        actual = set(values) if isinstance(values, dict) else set()
+        expected = set(proof["targets"])
+        if actual != expected:
+            return ("recomputation target set differs from the frozen task"
+                    f" (missing={sorted(expected-actual)}, unexpected={sorted(actual-expected)})")
+        values = list(values.values())
     if (not isinstance(values, list) or not values
             or not all(raw_value(v) and re.search(r"\d", v) for v in values)):
         return "missing recomputed values"
@@ -237,6 +244,9 @@ def check_spec(plan):
         return ["acceptance.reports: freeze document paths and per-point probes first"]
     if spec.get("author") not in {a["id"] for a in plan["agents"]}:
         errors.append("acceptance.author: identify the author on the planning team")
+    if "coverage" in spec and spec["coverage"] != "named":
+        errors.append("acceptance.coverage: use named or omit for legacy diagnostics")
+    named = spec.get("coverage") == "named"
     targets = set()
     for key, doc in reports.items():
         fixed = doc.get("fixed_tables")
@@ -258,8 +268,17 @@ def check_spec(plan):
         used.add(rid)
         if not meaningful(link.get("reject")) or link["reject"] in (p["check"], p["pass"]):
             errors.append(key + ": missing a counterexample to the reading task")
+        if named and "calculation" not in link and not meaningful(link.get("manual_reason")):
+            errors.append(key + ": specify the expected measurements or explain manual verification")
         if "calculation" in link:
             proof = link["calculation"]
+            if "manual_reason" in link:
+                errors.append(key + ": a calculation cannot be marked as manual")
+            if named or "targets" in proof:
+                labels = proof.get("targets")
+                if (not isinstance(labels, list) or not labels or not all(map(meaningful, labels))
+                        or len({compact(v).casefold() for v in labels}) != len(labels)):
+                    errors.append(key + ": freeze distinct measurement names before verification")
             sources, output = proof.get("inputs"), proof.get("output")
             if (not isinstance(sources, list) or not all(raw_value(k) for k in sources)
                     or record not in sources or len(sources) != len(set(sources))
@@ -335,6 +354,10 @@ def check_trace(plan, result, root, read_json):
         # Inventory only. Missing or failed checks must never imply a full review.
         details[rid]["value_checks_requested"] = [p["id"] for p in checks if "calculation" in p["show"]]
         details[rid]["no_value_check"] = [p["id"] for p in checks if "calculation" not in p["show"]]
+        details[rid]["named_targets"] = {p["id"]: p["show"]["calculation"]["targets"] for p in checks
+                                        if "targets" in p["show"].get("calculation", {})}
+        details[rid]["manual_review"] = {p["id"]: p["show"]["manual_reason"] for p in checks
+                                         if "manual_reason" in p["show"]}
         responses = note.get("findings", {})
         if set(responses) != {p["id"] for p in checks}:
             errors.append(rid + ": independent reading tasks incomplete")

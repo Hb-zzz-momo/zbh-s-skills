@@ -43,12 +43,12 @@
 ```powershell
 python scripts/check_lab_plan.py --example
 python scripts/check_lab_plan.py plan.json --stage execute
-python scripts/check_lab_plan.py plan.json --stage report
-python scripts/check_lab_plan.py plan.json --stage accept --results results.json
+python scripts/check_lab_plan.py plan.json --stage report --require-coverage
+python scripts/check_lab_plan.py plan.json --stage accept --results results.json --require-coverage
 ```
 
 - **实验前**核对来源、各方意见、两类裁决、分项、顺序和证据目标。以本轮计划摘要关联结果；未确定模板的报告必须留有已反馈的记录，实验阶段通过不代表报告放行。
-- **报告前**在同一计划填写 acceptance 与各正文项的 show。旧档案或其他载体只查结构可显式用 --structure-only，报告阅读与视觉仍待核。核对实际适用模板、文件摘要、原栏目及固定格式基准。开会后的来源、意见、模板被替换要重新核对版本。
+- **报告前**上例最后两行适用于新 Word 报告。把 acceptance.coverage 设为 named，每个正文项按 show 逐项预列结果名称或人工核对理由与动作。非报告实验按原流程省略 --require-coverage。旧档案或其他载体只诊断结构时改用 --structure-only，报告阅读与视觉仍待核。核对实际适用模板、文件摘要、原栏目及固定格式基准。开会后的来源、意见、模板被替换要重新核对版本。
 - **每次修改后**记录原问题、改动、判据、操作、实测前后、证据位置、通过与否和下游处理。计划的 revisions 写入待改节点 ID，新任务无改动可填空列表。每个节点保留 before_evidence 与 evidence 两个不同版本的实证，追加发现按实际 ID 补记。每个选中项定位到成品或明确的包外证据；格式逐角色比源属性与逐页渲染。重算受影响的表、图、页码、说明与压缩包，确认无回退。未通过的技术节点修订复验，教师许可、独立完成、投递等外部条件另列，不能用总分覆盖。
 
 外部项用 external 单列并设内部权重为零。未核实时记录 ok 为 false、具体待办和证据。脚本即使返回 STRUCTURE_OK 也只说明所报范围的结构检查通过，不能据此声称外部项通过、实验完成或具备提交资格。

@@ -261,6 +261,64 @@ class ReportTests(unittest.TestCase):
         self.save_calculation()
         self.block("missing a recomputed value")
 
+    def named(self):
+        self.bind_calculation()
+        self.p["acceptance"]["coverage"] = "named"
+        self.spec["calculation"]["targets"] = ["correct count"]
+        self.proof["values"] = {"correct count": "3"}
+        self.save_calculation()
+
+    def test_named_record_works(self):
+        self.named()
+        result = self.run_cli("--require-coverage")
+        self.assertEqual(result["status"], "REPORT_TRACE_OK")
+        self.assertEqual(next(iter(result["report_trace"].values()))["named_targets"], {"P":["correct count"]})
+
+    def test_missing_result_in_both_calculation_and_quote(self):
+        self.named()
+        self.spec["calculation"]["targets"].append("test count")
+        self.block("missing=['test count']")
+
+    def test_same_number_of_unrelated_labels(self):
+        self.named()
+        self.proof["values"] = {"wrong group": "3"}
+        self.save_calculation()
+        self.block("unexpected=['wrong group']")
+
+    def test_names_are_distinct(self):
+        self.named()
+        for invalid in ([], ["todo"], ["count", " COUNT "], "count"):
+            with self.subTest(invalid=invalid):
+                self.spec["calculation"]["targets"] = invalid
+                self.block("freeze distinct measurement")
+
+    def test_named_plan_rejects_legacy_values(self):
+        self.bind_calculation()
+        self.p["acceptance"]["coverage"] = "named"
+        self.block("freeze distinct measurement")
+        self.spec["calculation"]["targets"] = ["correct count"]
+        self.block("recomputation target set")
+
+    def test_require_coverage_prevents_legacy_or_structure_only_pass(self):
+        self.assertEqual(self.run_cli()["status"], "REPORT_TRACE_OK")
+        self.assertIn("require-coverage", str(self.run_cli("--require-coverage")["errors"]))
+        self.named()
+        self.assertEqual(self.run_cli("--require-coverage", "--structure-only")["status"], "BLOCK")
+
+    def test_manual_point_is_explicit_and_auditable(self):
+        self.p["acceptance"]["coverage"] = "named"
+        self.block("explain manual verification")
+        self.spec["manual_reason"] = "非数值状态。读者按原步骤保存并重开，在同一记录核对选项。"
+        report = self.run_cli("--require-coverage")
+        self.assertEqual(report["status"], "REPORT_TRACE_OK")
+        self.assertIn("P", next(iter(report["report_trace"].values()))["manual_review"])
+        self.bind_calculation()
+        self.block("cannot be marked as manual")
+
+    def test_unknown_coverage_cannot_demote_the_plan(self):
+        self.p["acceptance"]["coverage"] = "nmaed"
+        self.block("acceptance.coverage")
+
     def test_recomputation_input_must_match(self):
         self.bind_calculation()
         self.log.write_text("site,n\nleft,3\nright,6\n", encoding="utf8")

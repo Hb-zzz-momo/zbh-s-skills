@@ -37,10 +37,15 @@ test_dynamic_selection_requires_a_rule (test_report_acceptance.ReportTests.test_
 test_fill_blank_while_preserving_original_label (test_report_acceptance.ReportTests.test_fill_blank_while_preserving_original_label) ... ok
 test_label_without_measurement_is_not_evidence (test_report_acceptance.ReportTests.test_label_without_measurement_is_not_evidence) ... ok
 test_list_and_threshold_are_valid_results (test_report_acceptance.ReportTests.test_list_and_threshold_are_valid_results) ... ok
+test_manual_point_is_explicit_and_auditable (test_report_acceptance.ReportTests.test_manual_point_is_explicit_and_auditable) ... ok
 test_method_must_match_the_frozen_plan (test_report_acceptance.ReportTests.test_method_must_match_the_frozen_plan) ... ok
 test_misplaced_or_deleted_action (test_report_acceptance.ReportTests.test_misplaced_or_deleted_action) ... ok
 test_missing_border_or_header_emphasis (test_report_acceptance.ReportTests.test_missing_border_or_header_emphasis) ... ok
 test_missing_recomputed_result (test_report_acceptance.ReportTests.test_missing_recomputed_result) ... ok
+test_missing_result_in_both_calculation_and_quote (test_report_acceptance.ReportTests.test_missing_result_in_both_calculation_and_quote) ... ok
+test_named_plan_rejects_legacy_values (test_report_acceptance.ReportTests.test_named_plan_rejects_legacy_values) ... ok
+test_named_record_works (test_report_acceptance.ReportTests.test_named_record_works) ... ok
+test_names_are_distinct (test_report_acceptance.ReportTests.test_names_are_distinct) ... ok
 test_no_self_review (test_report_acceptance.ReportTests.test_no_self_review) ... ok
 test_no_silent_csv_value_substitution (test_report_acceptance.ReportTests.test_no_silent_csv_value_substitution) ... ok
 test_other_valid_sample_cannot_answer_this_question (test_report_acceptance.ReportTests.test_other_valid_sample_cannot_answer_this_question) ... ok
@@ -50,12 +55,15 @@ test_readback_must_follow_the_actual_document_version (test_report_acceptance.Re
 test_real_but_truncated_decision (test_report_acceptance.ReportTests.test_real_but_truncated_decision) ... ok
 test_recomputation_input_must_match (test_report_acceptance.ReportTests.test_recomputation_input_must_match) ... ok
 test_recomputation_must_cover_primary_record (test_report_acceptance.ReportTests.test_recomputation_must_cover_primary_record) ... ok
+test_require_coverage_prevents_legacy_or_structure_only_pass (test_report_acceptance.ReportTests.test_require_coverage_prevents_legacy_or_structure_only_pass) ... ok
+test_same_number_of_unrelated_labels (test_report_acceptance.ReportTests.test_same_number_of_unrelated_labels) ... ok
 test_signed_exponent_is_not_the_result (test_report_acceptance.ReportTests.test_signed_exponent_is_not_the_result) ... ok
 test_spaced_list_in_source_and_claim (test_report_acceptance.ReportTests.test_spaced_list_in_source_and_claim) ... ok
 test_structure_only_is_explicitly_unassessed (test_report_acceptance.ReportTests.test_structure_only_is_explicitly_unassessed) ... ok
 test_template_color_cannot_be_removed (test_report_acceptance.ReportTests.test_template_color_cannot_be_removed) ... ok
 test_true_flags_and_hashes_cannot_hide_misassigned_record (test_report_acceptance.ReportTests.test_true_flags_and_hashes_cannot_hide_misassigned_record) ... ok
 test_undeclared_counterexample (test_report_acceptance.ReportTests.test_undeclared_counterexample) ... ok
+test_unknown_coverage_cannot_demote_the_plan (test_report_acceptance.ReportTests.test_unknown_coverage_cannot_demote_the_plan) ... ok
 test_unknown_or_missing_readback_is_blocking (test_report_acceptance.ReportTests.test_unknown_or_missing_readback_is_blocking) ... ok
 test_colored_empty_run_in_table (test_report_format.FormatTest.test_colored_empty_run_in_table) ... ok
 test_direct_role_rule_mismatch (test_report_format.FormatTest.test_direct_role_rule_mismatch) ... ok
@@ -119,6 +127,6 @@ test_valid_verified_record (test_validate.RegisterTests.test_valid_verified_reco
 test_wrong_course_rejected (test_validate.RegisterTests.test_wrong_course_rejected) ... ok
 
 ----------------------------------------------------------------------
-Ran 119 tests in 19.071s
+Ran 127 tests in 24.211s
 
 OK
