@@ -6,6 +6,7 @@ infer that a quotation explains an operation. The independent reader does that.
 from __future__ import annotations
 
 import csv
+import re
 from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -59,11 +60,65 @@ def csv_row(path, show, row):
         return "no matching CSV observation"
 
 
-def word(path):
+# A comma separating short values is not a thousands separator. Treat
+# exponents, fractions and percentage signs as part of the numeric token.
+_DECIMAL = r"(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?|\.\d+"
+_SCALAR = rf"[+-]?(?:{_DECIMAL})(?:[eE][+-]?\d+)?"
+_NUMBER = re.compile(rf"{_SCALAR}(?:/{_SCALAR})?[%‰]?")
+_SIGNS = str.maketrans("−－＋％", "--+%")
+
+
+def numeric_text(value):
+    # Keep a spaced comma as a separator even before a three-digit value.
+    return compact(re.sub(r",\s+", "，", value)).translate(_SIGNS)
+
+
+def contains_value(text, literal, interior):
+    # A literal can include units, words or an entire equation. Neither
+    # boundary may split a number, even if an earlier match did so.
+    return any(m.start() not in interior and m.end() not in interior
+               for m in re.finditer(re.escape(literal), text))
+
+
+def number_interior(text):
+    return {i for m in _NUMBER.finditer(text) for i in range(m.start() + 1, m.end())}
+
+
+def check_calculation(proof, key, decision, evidence, root, read_json, sources=()):
+    """Match a separately recomputed result to its inputs and the quoted claim."""
+    filename = proof["output"]
+    if filename not in evidence:
+        return "missing recomputation output"
+    row = read_json(root / filename).get(key, {})
+    if row.get("method") != proof.get("method"):
+        return "recomputation method differs from the frozen task"
+    inputs = row.get("inputs", {})
+    if set(inputs) != set(proof["inputs"]) or any(
+            not digest or digest != evidence.get(path) for path, digest in inputs.items()):
+        return "recomputation inputs are missing or stale"
+    values = row.get("values")
+    if (not isinstance(values, list) or not values
+            or not all(raw_value(v) and re.search(r"\d", v) for v in values)):
+        return "missing recomputed values"
+    text = numeric_text(decision)
+    interior = number_interior(text)
+    for value in values:
+        if not contains_value(text, numeric_text(value), interior):
+            return "decision is missing a recomputed value or its units"
+    # Check the quote in context as well. Otherwise "234" would count as
+    # evidence when the only actual occurrence is the end of "1,234".
+    for raw in sources:
+        source = numeric_text(raw)
+        if not contains_value(source, text, number_interior(source)):
+            return "decision changes or truncates a number in Word or PDF"
+
+
+def word(path, *, raw=False):
     with ZipFile(path) as z:
         doc = ET.fromstring(z.read("word/document.xml"))
     body = doc.find(W + "body")
-    return compact("".join(n.text or "" for n in body.iter() if n.tag in TEXT_TAGS)), list(body.iter(W + "tbl"))
+    text = "".join(n.text or "" for n in body.iter() if n.tag in TEXT_TAGS)
+    return (text if raw else compact(text)), list(body.iter(W + "tbl"))
 
 
 def table_signature(t):
@@ -166,7 +221,7 @@ def pages(path):
     except ImportError:
         import fitz as pymupdf
     with pymupdf.open(str(path)) as pdf:
-        return [compact(p.get_text()) for p in pdf]
+        return [p.get_text() for p in pdf]
 
 
 def criteria(plan):
@@ -203,6 +258,16 @@ def check_spec(plan):
         used.add(rid)
         if not meaningful(link.get("reject")) or link["reject"] in (p["check"], p["pass"]):
             errors.append(key + ": missing a counterexample to the reading task")
+        if "calculation" in link:
+            proof = link["calculation"]
+            sources, output = proof.get("inputs"), proof.get("output")
+            if (not isinstance(sources, list) or not all(raw_value(k) for k in sources)
+                    or record not in sources or len(sources) != len(set(sources))
+                    or not meaningful(proof.get("method")) or not raw_value(output)
+                    or Path(output).suffix.lower() != ".json" or output in sources
+                    or any(Path(k).anchor or ".." in Path(k).parts or k in targets
+                           for k in sources + [output])):
+                errors.append(key + ": freeze recomputation method, primary inputs and a separate JSON result")
         if str(record).lower().endswith(".csv"):
             a, b = link.get("columns"), link.get("observe")
             if not all(isinstance(v, list) and v and all(map(raw_value, v)) for v in (a, b)) or len(set(a+b)) != len(a+b):
@@ -245,7 +310,8 @@ def check_trace(plan, result, root, read_json):
             errors.append(rid + ": unverified Word/PDF pair")
             continue
         try:
-            body, tables = word(root / docx)
+            original, tables = word(root / docx, raw=True)
+            body = compact(original)
             rendered = pages(root / pdf)
         except (ImportError, OSError, RuntimeError, ValueError, BadZipFile, ET.ParseError, KeyError) as exc:
             errors.append(f"{rid}: cannot inspect the DOCX or PDF ({exc})")
@@ -266,6 +332,9 @@ def check_trace(plan, result, root, read_json):
         if any(note.get(kind + "_sha256") != evidence[doc[kind]] for kind in ("docx", "pdf")):
             errors.append(rid + ": readback is missing or identifies another document version")
         checks = [p for p in criteria(plan) if p["show"]["report"] == rid]
+        # Inventory only. Missing or failed checks must never imply a full review.
+        details[rid]["value_checks_requested"] = [p["id"] for p in checks if "calculation" in p["show"]]
+        details[rid]["no_value_check"] = [p["id"] for p in checks if "calculation" not in p["show"]]
         responses = note.get("findings", {})
         if set(responses) != {p["id"] for p in checks}:
             errors.append(rid + ": independent reading tasks incomplete")
@@ -295,9 +364,14 @@ def check_trace(plan, result, root, read_json):
                     errors.append(f"{k}.{role}: specify an actual report page and quotation")
                     continue
                 q = compact(raw)
-                if q not in rendered[num-1] or q not in body:
+                if q not in compact(rendered[num-1]) or q not in body:
                     errors.append(f"{k}.{role}: quotation not found on page {num} and in Word")
                 if q in quotes:
                     errors.append(k + ": distinguish the operation from its result or decision")
                 quotes.append(q)
+                if role == "decision" and "calculation" in link:
+                    problem = check_calculation(link["calculation"], k, raw, evidence, root, read_json,
+                                                (original, rendered[num-1]))
+                    if problem:
+                        errors.append(f"{k}: {problem}")
     return errors, details

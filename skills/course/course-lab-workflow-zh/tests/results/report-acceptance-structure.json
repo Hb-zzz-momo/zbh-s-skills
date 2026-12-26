@@ -7,7 +7,7 @@
       "warnings": [],
       "summary": {
         "skill_lines": 232,
-        "local_links_checked": 208,
+        "local_links_checked": 212,
         "behavior_cases_defined": 36,
         "behavior_cases_executed_by_this_check": 0
       }

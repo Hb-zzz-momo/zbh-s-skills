@@ -222,6 +222,109 @@ class ReportTests(unittest.TestCase):
     def test_readback_must_follow_the_actual_document_version(self):
         self.block("another document version", stale=True)
 
+    def bind_calculation(self):
+        self.output = self.root / "calculation.json"
+        self.spec["calculation"] = dict(method="按组核对分母并复算", inputs=[self.log.name],
+                                        output=self.output.name)
+        self.proof = dict(method=self.spec["calculation"]["method"],
+                          inputs={self.log.name: fixtures.plan.digest(self.log)}, values=["3"])
+        self.save_calculation()
+
+    def save_calculation(self):
+        dump(self.output, {"P": self.proof})
+        self.r["evidence"][self.output.name] = fixtures.plan.digest(self.output)
+
+    def test_real_but_truncated_decision(self):
+        self.bind_calculation()
+        self.assertEqual(self.run_cli()["status"], "REPORT_TRACE_OK")
+        self.cite["decision"]["quote"] = "The result is"
+        self.block("missing a recomputed value")
+
+    def test_coverage_lists_the_points_not_checked_for_values(self):
+        def coverage():
+            return next(iter(self.run_cli()["report_trace"].values()))
+        self.assertEqual(coverage()["no_value_check"], ["P"])
+        self.bind_calculation()
+        report = coverage()
+        self.assertEqual(report["value_checks_requested"], ["P"])
+        self.assertEqual(report["no_value_check"], [])
+
+    def test_method_must_match_the_frozen_plan(self):
+        self.bind_calculation()
+        self.proof["method"] = "直接平均每批均值"
+        self.save_calculation()
+        self.block("recomputation method differs")
+
+    def test_all_recomputed_values_must_be_present(self):
+        self.bind_calculation()
+        self.proof["values"].append("4")
+        self.save_calculation()
+        self.block("missing a recomputed value")
+
+    def test_recomputation_input_must_match(self):
+        self.bind_calculation()
+        self.log.write_text("site,n\nleft,3\nright,6\n", encoding="utf8")
+        self.block("recomputation inputs")
+
+    def test_recomputation_must_cover_primary_record(self):
+        self.bind_calculation()
+        self.spec["calculation"]["inputs"] = ["different.csv"]
+        self.block("freeze recomputation")
+
+    def test_count_must_not_match_inside_another_number(self):
+        self.bind_calculation()
+        check = trace.check_calculation
+        def read_json(p):
+            return json.loads(p.read_text(encoding="utf8"))
+        evidence = {**self.r["evidence"], self.log.name: fixtures.plan.digest(self.log)}
+        for wrong in ("13", "3.1", "0.3", "3,000", "-3", "−3", "1/3", "3/7", "3%", "3e-4", "1E3"):
+            with self.subTest(wrong=wrong):
+                self.assertTrue(check(self.spec["calculation"], "P", wrong, evidence, self.root, read_json))
+        self.proof["values"] = ["3 kg"]
+        self.save_calculation()
+        self.block("missing a recomputed value")
+
+    def test_signed_exponent_is_not_the_result(self):
+        for value, text in (("-3", "1e-3"), ("−3", "1e−3"), ("0.21", "－0.21")):
+            with self.subTest(value=value, text=text):
+                self.assertTrue(self.check_values([value], text))
+
+    def check_values(self, values, text, sources=()):
+        self.bind_calculation()
+        self.proof["values"] = values
+        self.save_calculation()
+        evidence = {**self.r["evidence"], self.log.name: fixtures.plan.digest(self.log)}
+        return trace.check_calculation(self.spec["calculation"], "P", text, evidence, self.root,
+                                       lambda p: json.loads(p.read_text(encoding="utf8")), sources)
+
+    def test_quotes_must_not_start_inside_numbers_in_either_source(self):
+        for value, quote, source in [("234", "234.", "Total is 1,234."),
+                                     ("234", "Total is 1, 234.", "Total is 1,234."),
+                                     ("-3", "-3.", "Difference is 1e-3."),
+                                     ("3", "3", "The proportion was 3%.")]:
+            for sources in ((quote, source), (source, quote)):
+                with self.subTest(quote=quote, sources=sources):
+                    self.assertIn("truncates a number", self.check_values([value], quote, sources))
+
+    def test_spaced_list_in_source_and_claim(self):
+        quote = "Count (1, 234)"
+        self.assertIsNone(self.check_values(["1", "234"], quote, [quote, quote]))
+
+    def test_list_and_threshold_are_valid_results(self):
+        for values, text in [(["4", "3"], "shape (4, 3)"), (["0.20", "0.21"], "0.20, 0.21"),
+                             (["<0.01"], "误差<0.01"), (["3", "300"], "(3, 300)"),
+                             (["1e-3"], "结果为1e−3"), (["15,612.3/30,000"], "均值=15,612.3 / 30,000"), (["3"], "13项中有3项")]:
+            with self.subTest(text=text):
+                self.assertIsNone(self.check_values(values, text))
+
+    def test_label_without_measurement_is_not_evidence(self):
+        self.assertTrue(self.check_values(["Share"], "Share is"))
+
+    def test_missing_recomputed_result(self):
+        self.bind_calculation()
+        del self.r["evidence"][self.output.name]
+        self.block("missing recomputation output")
+
     def test_unknown_or_missing_readback_is_blocking(self):
         self.answer["verdict"] = "gap"
         self.block("independent reader")
