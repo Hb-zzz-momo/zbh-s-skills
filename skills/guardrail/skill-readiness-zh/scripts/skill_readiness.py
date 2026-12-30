@@ -385,6 +385,7 @@ def check(skill, manifest=None, profile="full", scope_reason=None, context=None)
     b = bundle(skill)
     result = {"schema_version": 1, "checked_at": now(), "skill": {k: b[k] for k in ("name", "version", "path", "bundle_sha256")},
               "profile": profile, "scope_reason": scope_reason, "status": "UNKNOWN", "full_skill_ready": False,
+              "goal_status": "NOT_CHECKED",
               "manifest_path": str(manifest) if manifest else None,
               "resources": b["resources"], "requirements": [], "issues": []}
     if not b["name"]:
@@ -557,6 +558,8 @@ def main():
             p.add_argument("--manifest", type=Path)
             p.add_argument("--profile", default="full")
             p.add_argument("--scope-reason")
+            p.add_argument("--goal-plan", type=Path)
+            p.add_argument("--expect-goals", help="Previously recorded SHA-256 for a handoff or continuation")
         if operation == "inventory":
             p.add_argument("--root", action="append", help="label=absolute-path; repeat for all intended roots")
             p.add_argument("--state-dir", type=Path, default=default_state_dir())
@@ -579,6 +582,16 @@ def main():
             manifest = args.manifest or find_manifest(args.skill)
             result = check(args.skill, manifest, args.profile, args.scope_reason, context)
             code = 0 if result["status"] == "READY" else 2
+            if args.goal_plan is not None or args.expect_goals is not None:
+                from goal_check import load_plan
+                try:
+                    if not args.goal_plan:
+                        raise ValueError("--expect-goals requires --goal-plan")
+                    _, digest = load_plan(args.goal_plan, args.expect_goals)
+                    result.update(goal_status="PLANNED", goals_sha256=digest)
+                except (ValueError, TypeError, RuntimeError, OSError) as error:
+                    result.update(goal_status="BLOCK", goal_error=str(error))
+                    code = 2
         else:
             pairs = [item.split("=", 1) for item in args.root] if args.root else list(defaults().items())
             if any(len(pair) != 2 or not pair[0] or not pair[1] for pair in pairs):

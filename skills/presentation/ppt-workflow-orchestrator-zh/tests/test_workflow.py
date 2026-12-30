@@ -29,16 +29,69 @@ class WorkflowTests(unittest.TestCase):
             path.write_text(value if isinstance(value, str) else json.dumps(value), encoding="utf-8")
         return path
 
+    def goal_fixture(self, project, stage, slides=None):
+        plan = {"goal": "Explain the design", "assumption": "The title may suffice",
+                "probe": "Remove the explanation and keep the title",
+                "requirements": [{"id": "design", "source": "brief 1", "criterion": "Explain the roles",
+                                  "file": "presentation.pptx", "contains": ["checked records"]}]}
+        goals = self.write(project, "goals.json", plan)
+        digest = hashlib.sha256(goals.read_bytes()).hexdigest()
+        self.write(project, "workflow-state.json", {"current_stage": stage, "history": [], "goals_sha256": digest})
+        if slides is None:
+            slides = [{"slide_id": "S01", "risk_families": []}]
+        for slide in slides:
+            slide.update(section="team", purpose="design", audience_takeaway="team roles",
+                         claim="One person checked records", evidence_refs=["SRC-001"],
+                         visual_type="text", layout_family="plain", dominant_asset=None, content_blocks=[],
+                         text_budget={"title": 45, "body": 50, "footer": 10}, source_footer=["SRC-001"],
+                         speaker_notes="roles", qa_checks=["readable"])
+        slides[0]["goal_ids"] = ["design"]
+        self.write(project, "slide-spec.json", {"deck": {"target_slides": len(slides)}, "slides": slides})
+        return digest
+
+    def test_goals_must_survive_intake_and_handoff(self):
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td)
+            self.run_cli("init", "--project", project, "--mode", "from-scratch")
+            for name in ("brief", "material-inventory", "missing-information", "sources", "claim-evidence-map"):
+                self.write(project, name + ".md", "source")
+            args = ("advance", "--project", project, "--to")
+            self.assertIn("goals", self.run_cli(*args, "evidence", ok=False).stderr)
+            plan = {"goal": "Identify roles", "assumption": "Examples are enough", "probe": "Remove roles",
+                    "requirements": [{"id": "a", "source": "brief 1", "criterion": "roles", "file": "presentation.pptx"}]}
+            self.write(project, "goals.json", plan)
+            state = json.loads(self.run_cli(*args, "evidence").stdout)
+            self.assertEqual(state["goals_sha256"], hashlib.sha256((project/"goals.json").read_bytes()).hexdigest())
+            self.write(project, "goals.json", dict(plan, goal="Just one example"))
+            self.assertIn("goals changed", self.run_cli(*args, "narrative", ok=False).stderr)
+            self.write(project, "goals.json", plan)
+            self.run_cli(*args, "narrative")
+
+    def test_contract_rejects_blank_claims_and_reduced_scope(self):
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td)
+            digest = self.goal_fixture(project, "slide-contract")
+            spec = json.loads((project / "slide-spec.json").read_text())
+            args = [sys.executable, str(VALIDATE), "--spec", str(project / "slide-spec.json"),
+                    "--goals", str(project / "goals.json"), "--expect-goals", digest]
+            def run():
+                self.write(project, "slide-spec.json", spec)
+                return subprocess.run(args, text=True, capture_output=True)
+            self.assertEqual(run().returncode, 0)
+            spec["slides"][0]["claim"] = "   "
+            self.assertIn("nonempty claim", run().stdout)
+            spec["slides"][0].update(claim="An example", goal_ids=[])
+            self.assertIn("unmatched goal IDs", run().stdout)
+
     def test_vertical_slice_requires_approved_checks_and_risk_coverage(self):
         with tempfile.TemporaryDirectory() as td:
             project = Path(td)
-            self.write(project, "workflow-state.json", {"current_stage": "vertical-slice", "history": []})
-            self.write(project, "slide-spec.json", {"slides": [
+            self.goal_fixture(project, "vertical-slice", [
                 {"slide_id": "S01", "risk_families": []},
                 {"slide_id": "S02", "risk_families": ["loop"]},
                 {"slide_id": "S03", "risk_families": []},
                 {"slide_id": "S04", "risk_families": ["dense-table"]},
-            ]})
+            ])
             slice_path = project / "slice/presentation-slice.pptx"
             slice_path.parent.mkdir()
             ns = "http://schemas.openxmlformats.org/presentationml/2006/main"
@@ -108,11 +161,53 @@ class WorkflowTests(unittest.TestCase):
             cp=subprocess.run([sys.executable,str(VALIDATE),"--spec",str(td/"spec.json"),"--sources",str(td/"sources.md")],text=True,capture_output=True)
             self.assertEqual(cp.returncode,0,cp.stdout+cp.stderr)
 
-    def prepare_ship(self, project, stage):
-        self.write(project, "workflow-state.json", {"current_stage": stage, "history": []})
+    def prepare_ship(self, project, stage, *, body="checked records", hidden=False, hide_box=False, hide_group=False):
+        digest = self.goal_fixture(project, stage)
         self.write(project, "qa/pass2/montage.png", b"png")
-        deck = self.write(project, "presentation.pptx", b"current PPTX fixture")
-        return hashlib.sha256(deck.read_bytes()).hexdigest()
+        deck = project / "presentation.pptx"
+        with ZipFile(deck, "w") as z:
+            z.writestr("ppt/presentation.xml", '<p:presentation xmlns:p="urn:p" xmlns:r="urn:r">'
+                       '<p:sldIdLst><p:sldId r:id="r1"/></p:sldIdLst></p:presentation>')
+            z.writestr("ppt/_rels/presentation.xml.rels",
+                       '<Relationships><Relationship Id="r1" Type="urn:p/slide" Target="slides/slide8.xml"/></Relationships>')
+            z.writestr("ppt/slides/slide8.xml",
+                       f'<p:sld xmlns:p="urn:p" show="{int(not hidden)}"><p:cSld><p:spTree>'
+                       '<p:sp><p:p><p:t>Roles</p:t></p:p></p:sp><p:grpSp>'
+                       f'<p:nvGrpSpPr><p:cNvPr hidden="{int(hide_group)}"/></p:nvGrpSpPr>'
+                       f'<p:sp><p:nvSpPr><p:cNvPr hidden="{int(hide_box)}"/></p:nvSpPr>'
+                       f'<p:p><p:t>{body}</p:t></p:p></p:sp></p:grpSp></p:spTree></p:cSld></p:sld>')
+            z.writestr("ppt/notesSlides/notesSlide8.xml", "checked records")
+            z.writestr("ppt/slides/slide1.xml", "checked records")
+        actual = hashlib.sha256(deck.read_bytes()).hexdigest()
+        self.write(project, "qa/goal-evidence.json", {
+            "goals_sha256": digest, "probe_result": "The title alone omits the responsibility",
+            "results": [{"id": "design", "location": "S01", "observed": "a role was explained",
+                         "status": "PASS", "sha256": actual}],
+        })
+        return actual
+
+    def test_only_referenced_nonhidden_slides_count_and_current_evidence_is_required(self):
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td)
+            def ship():
+                self.write(project, "qa/pass2/qa-report.md", self.report("PASS", sha))
+                return self.run_cli("advance", "--project", project, "--to", "ship", ok=False)
+            sha = self.prepare_ship(project, "fix-loop", hidden=True)
+            self.assertIn("hidden", ship().stderr)
+            for setting in ("hide_box", "hide_group"):
+                sha = self.prepare_ship(project, "fix-loop", **{setting: True})
+                self.assertIn("required text missing", ship().stderr)
+            sha = self.prepare_ship(project, "fix-loop", body="Roles")
+            self.assertIn("required text missing", ship().stderr)
+            sha = self.prepare_ship(project, "fix-loop")
+            proof = json.loads((project / "qa/goal-evidence.json").read_text())
+            proof["results"][0]["sha256"] = "a" * 64
+            self.write(project, "qa/goal-evidence.json", proof)
+            self.assertIn("artifact changed", ship().stderr)
+            sha = self.prepare_ship(project, "fix-loop")
+            self.assertEqual(ship().returncode, 0)
+            self.write(project, "qa/goal-evidence.json", dict(proof, results=[]))
+            self.assertNotEqual(self.run_cli("audit", "--project", project, ok=False).returncode, 0)
 
     def report(self, status, sha):
         return f"# PPT QA 报告\n\n- 结论：**{status}**\n- PPTX SHA-256: `{sha}`\n"
@@ -144,20 +239,24 @@ class WorkflowTests(unittest.TestCase):
             sha = self.prepare_ship(project, "ship")
             for rel in (
                 "presentation.pdf", "brief.md", "sources.md", "claim-evidence-map.md", "storyline.md",
-                "slide-spec.json", "PRESENTATION_DESIGN.md", "qa-report.md", "qa/pass1/qa-report.md", "qa/fix-log.md",
+                "PRESENTATION_DESIGN.md", "qa-report.md", "qa/pass1/qa-report.md", "qa/fix-log.md",
                 "speaker-timing.json", "assets/a", "data/a", "src/a",
             ):
                 self.write(project, rel, "fixture")
 
-            def validate():
+            def validate(*extra):
                 return subprocess.run(
-                    [sys.executable, "-X", "utf8", str(DELIVERY), str(project), "--output", str(project / "manifest.json")],
+                    [sys.executable, "-X", "utf8", str(DELIVERY), str(project), "--output", str(project / "manifest.json"), *extra],
                     text=True, capture_output=True, encoding="utf-8",
                 )
 
             self.write(project, "qa/pass2/qa-report.md", self.report("PASS", sha))
             success = validate()
             self.assertEqual(success.returncode, 0, success.stdout + success.stderr)
+            digest = json.loads((project / "workflow-state.json").read_text())["goals_sha256"]
+            self.assertEqual(validate("--expect-goals", digest, "--require-id", "design").returncode, 0)
+            self.assertIn("omitted from original plan", validate("--require-id", "roles").stdout)
+            self.assertIn("handoff digest", validate("--expect-goals", "0" * 64).stdout)
             self.write(project, "workflow-state.json", b"{malformed")
             self.write(project, "qa/pass2/qa-report.md", b"\xff")
             blocked = validate()

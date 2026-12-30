@@ -2,7 +2,7 @@
 name: skill-readiness-zh
 description: Skill 调用前的依赖就绪检查与全库状态盘点，分别核验工具、版本、资料、账号服务和活动 MCP；缺失、未知、过期均阻断执行。用于调用前检查、工具资料补齐、Skill 状态、环境是否安装齐全；不把技能可读当作功能可用。
 metadata:
-  version: "1.0.4"
+  version: "1.0.5"
 ---
 
 # Skill 状态与执行前检查
@@ -32,6 +32,12 @@ python scripts/skill_readiness.py check --skill "<实际技能绝对路径>" --m
 
 check 仅 READY 返回 0；其他状态返回非零。inventory 返回 0 仅表示发现过程成功，不代表任何技能已经就绪。没有清单、清单未审阅或资源指纹变化都不能通过。清单协议及受支持探测见 [references/contract.md](references/contract.md)。
 
+## 依赖与目标分开验
+
+所有来源的 Skill 共用全局第一性原理规则。`check` 的 `status` 仅说明当前依赖，`goal_status` 默认 `NOT_CHECKED`。多项硬要求、交接或高影响任务，先从原文固定通过条件、关键假设和反例，复用已有等效记录。没有等效记录时按[目标核验](references/goal-verification.md)执行。`--goal-plan` 可在执行前检查条件，续做须与先前独立保留的 `--expect-goals` 比对。`PLANNED` 只表示条件已登记。
+
+交付时用同一版本逐项查实物及反例结果。`goal_check.py verify` 只检查声明的断言、证据一致性和版本，原始要求的完整性、实际意义、必要独评与领域测试须另核。简单任务不为此建文件。
+
 ## 状态与展示
 
 | 状态 | 含义 | 能否执行 |
@@ -55,6 +61,6 @@ check 仅 READY 返回 0；其他状态返回非零。inventory 返回 0 仅表�
 
 ## 验证与能力边界
 
-运行 `python scripts/test_skill_readiness.py`。正常路径、失败路径、所有来源发现、直接入口的前向评价都应保留证据。全局文字规则与 check 非零退出共同约束 agent；本技能**没有修改 Codex 宿主实现，也不能声称在宿主层拦截了每一个工具调用**。
+运行 `python scripts/test_skill_readiness.py` 和 `python scripts/test_goal_check.py`。正常路径、失败路径、所有来源发现、直接入口的前向评价都应保留证据。全局文字规则与 check 非零退出共同约束 agent；本技能**没有修改 Codex 宿主实现，也不能声称在宿主层拦截了每一个工具调用**。
 
 本次验收矩阵、原始问题、三轮修订和真实结果见 [validation-and-reflection.md](references/validation-and-reflection.md)。测试通过仅证明门禁已测行为，不能证明全库工具和资料已经全部安装。

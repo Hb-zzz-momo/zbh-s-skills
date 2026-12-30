@@ -52,6 +52,10 @@ description: "PPT 制作总控与阶段门禁技能：把材料、证据、叙�
 
 ## Phase 1–4：计划契约
 
+进入 `evidence` 前从原始要求分别确认 PPT 本身要展示什么、其他交付物负责什么、哪些只是示例。先记录硬要求、出处、实物检查方式和最可能漏项的反例，再决定故事线。若用户明确要求逐项展示，则每项有独立编号并可合页；整体评分范围不自动变成每页要求。单个案例只在能保留所有必需内容时采用。
+
+在 `goals.json` 保存原始条件，推进时把返回的指纹另存入原始任务或评审记录，后续不得从稿件反推。按[逐项核对](references/slide-contract-schema.md#从原始要求到实物)记录 `goal_ids` 并交接未决项。
+
 按顺序推进，不得跳级：
 
 | 阶段 | 主 Skill | 可选辅助 | 必须产出 | Gate |
@@ -112,6 +116,8 @@ PPTX → PDF → 逐页图片 → Montage
 
 ## Phase 9：Ship
 
+先从任务原文独立核对清单，打开本轮渲染和 PPTX 逐项查实际内容，反测只剩标题或删掉一项的版本。按[逐项核对](references/slide-contract-schema.md#从原始要求到实物)填写 `qa/goal-evidence.json`。机器检查页码映射、文件版本与指定文字，语义、可读性和清单是否漏项须独立复核。
+
 按 `references/delivery-contract.md` 检查交付包。最低交付包括 PPTX 与源代码、材料/证据/叙事/设计契约、素材、逐页渲染图片、Montage、`qa-report.md` 和 `fix-log.md`；触发参考路由时追加 `reference-brief.md` 与参考落实状态。
 
 先用 Phase 8 的汇总脚本生成 `qa/pass2/qa-report.md`，再执行 `advance --project <目录> --to ship`。阶段推进和最终交付使用同一份报告，读取报告头的正式结论及其中的 PPTX SHA-256。任一证据读不到、未获 `PASS` 或指纹与最终文件不一致时，完成补证和对应复验。
@@ -123,7 +129,8 @@ PPTX → PDF → 逐页图片 → Montage
 ```powershell
 python scripts/ppt_workflow.py init --project output --mode from-scratch
 python scripts/ppt_workflow.py advance --project output --to evidence
-python scripts/validate_delivery.py output --output output/delivery-manifest.json
+# 示例编号取自独立核对的原要求，$expected 从初始记录读取
+python scripts/validate_delivery.py output --output output/delivery-manifest.json --expect-goals $expected --require-id design --require-id roles
 ```
 
 ## 资源导航

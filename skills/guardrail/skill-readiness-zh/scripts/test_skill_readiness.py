@@ -152,6 +152,20 @@ class GateTests(unittest.TestCase):
     def check(self, *extra):
         return self.run_cli("check", "--skill", self.skill, "--manifest", self.manifest, *extra)
 
+    def test_dependency_status_is_distinct_from_goal_and_completion(self):
+        self.contract([{"id": "python", "kind": "executable", "command": sys.executable,
+                        "version_args": ["--version"], "minimum": "3.11.0"}])
+        self.assertEqual(self.check()[1]["goal_status"], "NOT_CHECKED")
+        plan = self.root / "goals.json"
+        plan.write_text(json.dumps({"goal": "count items", "assumption": "all items unique",
+                         "probe": "repeat one", "requirements": [{"id": "count", "source": "brief 1",
+                         "criterion": "distinct values", "file": "output"}]}), encoding="utf-8")
+        code, status = self.check("--goal-plan", plan)
+        self.assertEqual((code, status["status"], status["goal_status"]), (0, "READY", "PLANNED"))
+        plan.write_bytes(plan.read_bytes().replace(b"distinct", b"all"))
+        code, status = self.check("--goal-plan", plan, "--expect-goals", status["goals_sha256"])
+        self.assertEqual((code, status["status"], status["goal_status"]), (2, "READY", "BLOCK"))
+
     def test_unreviewed_never_becomes_ready(self):
         code, result = self.run_cli("check", "--skill", self.skill)
         self.assertEqual(code, 2)

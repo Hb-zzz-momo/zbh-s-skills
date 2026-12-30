@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
+from goal_coverage import check_error
+
 STAGES=("intake","evidence","narrative","slide-contract","visual-system","vertical-slice","full-build","render-qa","fix-loop","ship")
 MODES=("planning-only","from-scratch","from-template","edit-existing")
 REQUIRED={
@@ -114,8 +116,16 @@ def final_qa_problem(project, expected_files=None):
     return None
 
 
-def gate(project, target):
+def gate(project, target, state):
     missing = [p for p in REQUIRED.get(target, ()) if not (project / p).is_file()]
+    digest, issue = check_error(
+        project, state, intake=target == "evidence",
+        contract=STAGES.index(target) >= STAGES.index("visual-system"), final=target == "ship",
+    )
+    if issue:
+        missing.append(issue)
+    elif target == "evidence":
+        state["goals_sha256"] = digest
     if target == "full-build":
         issue = slice_problem(project)
         if issue:
@@ -130,18 +140,22 @@ def gate(project, target):
 def init(a):
     a.project.mkdir(parents=True,exist_ok=True)
     if state_path(a.project).exists(): raise SystemExit("workflow-state.json already exists")
-    state={"schema_version":1,"mode":a.mode,"current_stage":"intake","history":[{"stage":"intake","result":"PASS"}]}; save(a.project,state); print(state_path(a.project)); return 0
+    state={"schema_version":2,"mode":a.mode,"current_stage":"intake","history":[{"stage":"intake","result":"PASS"}]}; save(a.project,state); print(state_path(a.project)); return 0
 def advance(a):
     project=a.project.resolve(); state=load(project); current=STAGES.index(state["current_stage"]); target=STAGES.index(a.to)
     if target != current+1: raise SystemExit(f"must advance one stage at a time: {state['current_stage']} -> {STAGES[current+1] if current+1<len(STAGES) else 'done'}")
-    missing=gate(project,a.to)
+    missing=gate(project,a.to,state)
     if missing: raise SystemExit(f"gate BLOCK for {a.to}; missing: "+", ".join(missing))
     state["current_stage"]=a.to; state["history"].append({"stage":a.to,"result":"PASS"}); save(project,state); print(json.dumps(state,ensure_ascii=False)); return 0
 def status(a): print(json.dumps(load(a.project.resolve()),ensure_ascii=False,indent=2)); return 0
 def audit(a):
     project=a.project.resolve(); state=load(project)
+    if state["current_stage"] not in ("intake", "ship"):
+        _, issue = check_error(project, state, contract=STAGES.index(state["current_stage"]) >= STAGES.index("visual-system"))
+        if issue:
+            print(json.dumps({"status":"BLOCK","reason":issue},ensure_ascii=False)); return 2
     if state["current_stage"]=="ship":
-        missing=gate(project,"ship")
+        missing=gate(project,"ship",state)
         if missing:
             state["current_stage"]="fix-loop"; state["history"].append({"stage":"ship","result":"BLOCK","reason":"; ".join(missing)}); save(project,state); print(json.dumps(state,ensure_ascii=False)); return 2
     print(json.dumps(state,ensure_ascii=False)); return 0

@@ -5,9 +5,10 @@ import json
 from pathlib import Path
 
 from ppt_workflow import QA_REPORT, final_qa_problem, load
+from goal_coverage import check_error
 
 REQUIRED = (
-    "presentation.pptx", "presentation.pdf", "brief.md", "sources.md", "claim-evidence-map.md",
+    "goals.json", "qa/goal-evidence.json", "presentation.pptx", "presentation.pdf", "brief.md", "sources.md", "claim-evidence-map.md",
     "storyline.md", "slide-spec.json", "PRESENTATION_DESIGN.md", "workflow-state.json",
     "qa/pass1/qa-report.md", "qa/fix-log.md", QA_REPORT, "qa/pass2/montage.png", "speaker-timing.json",
 )
@@ -18,6 +19,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("project", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--expect-goals", help="Original digest saved outside the authoring folder")
+    parser.add_argument("--require-id", action="append", help="Required ID extracted by the reviewer")
     args = parser.parse_args()
     root = args.project.resolve()
     issues = []
@@ -34,6 +37,7 @@ def main():
         if not directory.is_dir() or not any(f.is_file() for f in directory.rglob("*")):
             block(rel, "missing or empty required directory")
 
+    state = None
     try:
         state = load(root)
     except (OSError, ValueError) as error:
@@ -55,13 +59,21 @@ def main():
             continue
         files.append({"path": rel, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
 
-    issue = final_qa_problem(root, {item["path"]: item["sha256"] for item in files})
+    file_hashes = {item["path"]: item["sha256"] for item in files}
+    if isinstance(state, dict):
+        _, error = check_error(root, state, final=True, files=file_hashes,
+                               expected_goals=args.expect_goals, required_ids=args.require_id)
+        if error:
+            block("qa/goal-evidence.json", error)
+    issue = final_qa_problem(root, file_hashes)
     if issue:
         block(QA_REPORT, issue)
 
     result = {
         "status": "PASS" if not issues else "BLOCK",
         "root": str(root),
+        "independent_ids_supplied": args.require_id or [],
+        "external_digest_supplied": args.expect_goals is not None,
         "file_count": len(files),
         "issues": issues,
         "files": files,
