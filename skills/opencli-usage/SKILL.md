@@ -1,168 +1,85 @@
 ---
 name: opencli-usage
-description: Use at the start of any OpenCLI session — this is the top-level map of what `opencli` can do, how to discover adapters, what flags and output formats are universal, and which specialized skill to load next. Point here when an agent asks "what can opencli do?" or "how do I find the right command?".
+description: Discover and invoke OpenCLI capabilities for websites and Chrome. Find commands, inspect schemas, interpret results and choose browser or adapter tools.
 allowed-tools: Bash(opencli:*), Read
 ---
 
-# opencli-usage
+# OpenCLI
 
-OpenCLI turns any website, Electron desktop app, or external CLI into a uniform `opencli <site> <command>` surface that agents can drive without screen-scraping. This skill is the orientation layer — once you know what you want to do, load one of the specialized skills below.
+## 版本选择
 
-## The three pillars
+先用本次实际入口的 `--version` 和子命令 `--help` 核对语法。以下示例中 `opencli` 代表已验证的 2.2 入口。Windows 上若桌面程序仍绑定 1.x，保留原启动器。可按本机已安装位置直接使用独立版本，不修改 PATH 或默认浏览器。
 
-- **Adapter commands** — `opencli <site> <command> [...]`. Built-in adapters live in `clis/`, user adapters in `~/.opencli/clis/`. Each is backed by a strategy (`PUBLIC | COOKIE | INTERCEPT | UI | LOCAL`) that tells you whether a Chrome session is needed.
-- **Browser driving** — `opencli browser *` subcommands (`open`, `state`, `click`, `type`, `select`, `find`, `extract`, `network`, …) for ad-hoc interaction and scraping when no adapter covers the task. See `opencli-browser`.
-- **Current-tab binding** — `opencli browser <session> bind` attaches the Chrome tab the user already opened/logged into to that browser session. Follow-up commands use `opencli browser <session> ...`. See `opencli-browser` before using it; bound sessions still block tab mutation.
-- **External CLI passthrough** — `opencli gh`, `opencli docker`, `opencli vercel`, etc. Managed via `opencli external install <name>` (auto-install from `external-clis.yaml`) or `opencli external register <name>` (bring your own).
-
-## Install
-
-```bash
-# npm global
-npm install -g @jackwener/opencli          # binary: opencli, requires Node >= 21
-opencli doctor                              # run before browser-dependent work (see below)
-
-# From source
-git clone git@github.com:jackwener/OpenCLI.git
-cd OpenCLI && npm install
-npx tsx src/main.ts <command>               # same surface, no global install
+```powershell
+$OpenCli = 'D:\CodexToolchains\opencli\2.2.0\node_modules\.bin\opencli.cmd'
+& $OpenCli --version
+& $OpenCli list --site wikipedia --limit 2
 ```
 
-`opencli doctor` prints a structured `DoctorReport` — daemon status, extension connection, version checks, and a live browser connectivity probe. Scope is narrow: it diagnoses the **browser bridge** (daemon + extension + Chrome wiring). `PUBLIC` / `LOCAL` adapters, `opencli list`, `validate`, `verify`, plugin commands, and external-CLI passthrough don't need it to be green — only `COOKIE` / `INTERCEPT` / `UI` adapters and the `opencli browser *` subcommands do. Flag: `-v` (verbose).
+路径不存在时先找本机可用版本。2.2.0 需要 Node.js >=20.18.1。接入浏览器前按当前命令帮助核对扩展和连接。若只安装 1.8.6，`opencli list -f json` 返回数组，页面状态用 `opencli browser <session> state`。不要把两版的会话参数、错误输出或分页行为混用。2.2 的目录只给精简字段，应再读目标帮助。旧版站点地图仅作本地资料。
 
-## Prerequisites by command type
+2.2 的浏览器任务先只读检查 `daemon status` 和 `profile list`。若 `stale` 为真，先改用与后台匹配的现有入口。多配置环境中 `profileRequired` 为真时，顶层 `extensionConnected: false` 不能证明所有扩展断开。核对各配置连接状态，仅对已确认的目标使用本次命令支持的 `--profile`。不自行切换默认配置、重启共享服务或终止现有会话。
 
-| Strategy tag on `opencli list` | What it needs |
-|--------------------------------|---------------|
-| `PUBLIC` | Nothing — pure HTTP, no browser. |
-| `COOKIE` | Chrome logged into the target site + **OpenCLI** extension installed from the [Chrome Web Store](https://chromewebstore.google.com/detail/opencli/ildkmabpimmkaediidaifkhjpohdnifk). Command captures the credential from your live session — no re-login. |
-| `INTERCEPT` | Same as COOKIE, plus opencli opens an automation window to capture a signed request. |
-| `UI` | Same as COOKIE, full DOM interaction. |
-| `LOCAL` | No browser; talks to a local/dev endpoint. |
+按任务授权选择只读或写入操作。不要自动登录、配对或发布。浏览器由其他插件控制时遵守其会话边界。来源为 [OpenCLI 2.2.0](https://github.com/jackwener/OpenCLI/releases/tag/v2.2.0)，下列说明按本机实测调整。
 
-Electron desktop apps (cursor, codex, chatwise, discord-app, doubao-app, antigravity, chatgpt-app) route through CDP against the running app — same cookie-less flow as a logged-in browser. Make sure the app is running before invoking.
+OpenCLI exposes reusable website adapters and direct Chrome tools to agents.
 
-## Discover what's installed — don't read this file, run a command
-
-```bash
-opencli list                    # table, grouped by site
-opencli list -f json            # machine-readable; pipe to jq or your agent
-opencli list | grep -i twitter  # find commands for a specific site
-opencli <site> --help           # see that site's commands + flags
-opencli <site> <command> --help # see positional args and command-specific flags
+```sh
+opencli list                           # every registered command, paginated
+opencli list <query>                   # one positional: filters command names/descriptions
+opencli list --site wikipedia --limit 2  # one site's adapters
+opencli wikipedia search --help -f json   # exact args for one command
 ```
 
-Do not hard-code adapter lists — there are 100+ sites and the count moves every week. `opencli list -f json` is the source of truth; it emits one entry per command with `{site, name, aliases, description, strategy, browser, args, columns, ...}`. For an agent, that is always better than grepping a doc.
+`list` takes at most one positional query — it has no `search` subcommand, and a
+second positional fails with `commander.excessArguments`. The query matches command
+names and descriptions (whitespace inside one quoted query is AND-ed); `--site <site>`
+restricts results to one adapter site. Results are compact and paginated:
+`{ok:true,data:{commands,total,nextOffset?}}`. Pass `--offset <nextOffset>` to continue.
+Inspect exact inputs using command help. Do not hard-code the adapter catalog or dump
+all commands into context.
 
-## Universal flags (work on every adapter command)
+## Results
 
-| flag | effect |
-|------|--------|
-| `-f, --format <fmt>` | `table` (default in TTY) · `yaml` (default in non-TTY) · `json` · `plain` · `md` · `csv`. Pass explicitly when you want a specific shape; agents almost always want `-f json`. |
-| `-v, --verbose` | Debug logs + stack traces on failure; also sets `OPENCLI_VERBOSE=1` for the process. |
+Commands default to JSON: `{ok:true,data:...}`. Failures produce a nonzero exit
+code and `{ok:false,error:{code,message,hint?,...}}` on stdout. Logs use stderr.
+Explicit `-f table|yaml|csv|md|plain` exports are available where command help lists
+them. Help, version, completion and explicit plain exports retain their own formats.
+Browser follow modes stream one JSON envelope per line.
 
-Command-specific flags (`--limit`, `--tab`, `--filter`, …) are not universal — consult `<site> <command> --help`.
+Use error codes and supplied candidates/keys to recover. Unknown write outcomes
+require inspecting state before repeating an action. An empty successful result
+is distinct from an execution failure.
 
-## Output formats
+## Browser
 
-- `json` — pretty-printed, 2-space indent. Default choice for agents.
-- `plain` — prints a single primary field for chat-style commands (`response`/`content`/`text`/`value`). Useful for piping to another tool.
-- `yaml` — fallback when output is not a TTY and `-f` is not explicit.
-- `table` — color-coded, site-grouped; meant for humans.
-- `md`, `csv` — straightforward tabular dumps.
-
-A few commands override the default via `cmd.defaultFormat` (e.g. chat commands default to `plain`), so don't assume without reading `--help`.
-
-## Environment variables
-
-| variable | default | purpose |
-|----------|---------|---------|
-| `OPENCLI_BROWSER_CONNECT_TIMEOUT` | `45` | Seconds to wait for the browser bridge. |
-| `OPENCLI_BROWSER_COMMAND_TIMEOUT` | `60` | Per-command timeout. |
-| `OPENCLI_CDP_ENDPOINT` | — | Manual CDP endpoint override (dev / remote Chrome / Electron). |
-| `OPENCLI_CACHE_DIR` | `~/.opencli/cache` | Network capture + browser-state cache. |
-| `OPENCLI_WINDOW` | command-specific | `foreground` or `background` browser window mode. |
-| `OPENCLI_VERBOSE` | `false` | Verbose logging (also triggered by `-v`). |
-
-## Self-repair
-
-When an adapter command fails because the site changed (selectors drifted, API rotated, response schema shifted), re-run with `--trace retain-on-failure`. The error envelope includes a `trace` block pointing at `summary.md`; patch only the `adapterSourcePath` from that summary and retry. Max 3 repair rounds. The full flow is in `opencli-autofix`.
-
-## Writing your own adapter
-
-Two-path storage:
-
-- **Private**: `~/.opencli/clis/<site>/<command>.js` — no build step, hot-available, not visible in the public package.
-- **Public / PR**: `clis/<site>/<command>.js` — for upstream contribution; requires build.
-
-Scaffolding & verification:
-
-```bash
-opencli browser init <site>/<command>   # generates a skeleton
-opencli validate [target]               # semantic checks on the loaded registry (description, domain, pipeline step names, func|pipeline|_lazy presence, arg duplicates) — no network, no browser
-opencli verify [target] [--smoke]       # run the command with synthetic args
-opencli browser verify <site>/<command> # end-to-end smoke inside the bridge
+```sh
+opencli browser open https://example.com --session research
+opencli browser state --session research
+opencli browser finish --handoff --session research
 ```
 
-Adapters import only `@jackwener/opencli/registry` and `@jackwener/opencli/errors`. `columns` must align 1:1 (in name and order) with keys of the object returned by `func`. For the full workflow see `opencli-adapter-author`.
+Page commands use `--session`; native Chrome methods need no session. `--profile`
+selects a connected Chrome profile. `profile list` discovers profiles and
+`profile use <name>` selects the default. Use `doctor` for connection diagnosis.
+See `opencli-browser` for authorized interactions and session handling.
 
-## Plugins
+## Adapters and installation
 
-Plugins are third-party extensions pulled from git, separate from the main adapter registry:
-
-```bash
-opencli plugin install github:user/repo    # install
-opencli plugin list [-f json]              # see installed
-opencli plugin update [name] | --all       # keep current
-opencli plugin uninstall <name>
-opencli plugin create <name>               # scaffold a new plugin
+```sh
+opencli adapter init example/search
+opencli adapter check example/search
+opencli adapter test example/search --args '{"query":"hello"}'
+opencli adapter status
 ```
 
-## External CLI passthrough
+See `opencli-adapter-author` for implementation. `adapter eject` makes an official
+site editable locally; `adapter reset` removes that local override. Adapter tests
+execute real commands and can perform writes.
 
-Wraps external command-line tools so you can discover + invoke them through the same `opencli …` entrypoint:
+`auth status` reports website login facts; `auth refresh` touches sessions.
+`daemon status|restart|stop` manages the bridge process. Read help for the selected
+capability.
 
-```bash
-opencli external install gh    # auto-install via brew/apt/npm per external-clis.yaml
-opencli external register my-tool \
-    --binary my-tool \
-    --install "npm i -g my-tool" \
-    --desc "My internal CLI"
-opencli external list
-opencli gh pr list --limit 5   # passthrough; stdio is inherited, exit code propagated
-opencli docker ps
-```
-
-Built-in entries live in `src/external-clis.yaml`; user overrides and additions in `~/.opencli/external-clis.yaml`. Commonly shipped: `gh`, `docker`, `vercel`, `lark-cli`, `longbridge`, `dws`, `wecom-cli`, `obsidian`, `ntn`, `tg(tg-cli)`, `discord(discord-cli)`, `wx(wx-cli)`.
-
-Some official CLIs use shell-script installers instead of a shell-free package-manager command. Entries without an `install` config, such as `ntn`, must be installed manually from their homepage before passthrough use.
-
-## Shell completion
-
-```bash
-opencli completion bash   # also: zsh, fish
-# -> script on stdout; source or save per your shell's convention
-```
-
-## Where to go next
-
-| If you're about to… | Load this skill |
-|---------------------|-----------------|
-| Drive a live browser ad-hoc (no adapter available, or prototyping) | `opencli-browser` |
-| Write a new adapter, or add a command to an existing site | `opencli-adapter-author` |
-| Fix a broken adapter after a command failure | `opencli-autofix` |
-| Route a search / lookup / research request to the right adapter | `smart-search` |
-
-## Commands that used to exist
-
-The following were removed in the PR #1094 consolidation — don't try to invoke them:
-
-- `opencli explore <url>` — superseded by `opencli browser network` + `opencli browser find` for live API discovery, and by the `opencli-adapter-author` workflow for capture.
-- `opencli record <url>` — removed; manual capture now lives in `opencli browser network --detail`.
-- `opencli web read` / `opencli desktop *` as top-level groups — folded into their respective adapters (`opencli web read` still exists as the `web` adapter's `read` command, but there is no standalone `web` / `desktop` top-level group command).
-
-## Don't
-
-- Don't paste this skill's command list into your plan; it will rot. Call `opencli list -f json` at the start of a task instead.
-- Don't assume every adapter needs a browser — strategy `PUBLIC` and `LOCAL` don't. Check the `strategy` field.
-- Don't silently fall back from a failing adapter to a hand-rolled `fetch` — `--trace retain-on-failure` gives you the browser evidence and adapter source path. Do that first.
+Bundled skill content is available through `skills list` and
+`skills read opencli-browser -f plain` (omit `-f plain` for JSON).

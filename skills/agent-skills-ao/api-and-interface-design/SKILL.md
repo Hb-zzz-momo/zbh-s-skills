@@ -64,7 +64,7 @@ interface TaskAPI {
   // Partial update — only provided fields change
   updateTask(id: string, input: UpdateTaskInput): Promise<Task>;
 
-  // Idempotent delete — succeeds even if already deleted
+  // Idempotent effect. Document the response to a repeated delete (e.g. 204 or 404).
   deleteTask(id: string): Promise<void>;
 }
 ```
@@ -86,8 +86,8 @@ interface APIError {
 
 // Status code mapping
 // 400 → Client sent invalid data
-// 401 → Not authenticated
-// 403 → Authenticated but not authorized
+// 401 → Missing or invalid credentials. Include a WWW-Authenticate challenge.
+// 403 → Request understood but refused (e.g. access policy).
 // 404 → Resource not found
 // 409 → Conflict (duplicate, version mismatch)
 // 422 → Validation failed (semantically invalid)
@@ -162,7 +162,19 @@ interface CreateTaskInput {
 | Query params | camelCase | `?sortBy=createdAt&pageSize=20` |
 | Response fields | camelCase | `{ createdAt, updatedAt, taskId }` |
 | Boolean fields | is/has/can prefix | `isComplete`, `hasAttachments` |
-| Enum values | UPPER_SNAKE | `"IN_PROGRESS"`, `"COMPLETED"` |
+| Task status values | Match the wire contract, here lower_snake_case | `"in_progress"`, `"completed"` |
+
+### 6. Retries and idempotency
+
+Define the intended effect and the response to a repeat. A repeated DELETE may return a different status with the same intended effect. POST and PATCH are not inherently safe to retry. For each operation, document whether a repeat is safe, how to reconcile an uncertain result and which failures may be retried.
+
+For a contract that supports an `Idempotency-Key`:
+
+1. Generate one key per business intent and reuse it across attempts. Authenticate and authorize every attempt, including replays.
+2. Scope the record to the tenant, authorized caller and operation. Atomically claim the scoped key (e.g. a unique insert) with a fingerprint of the validated request including the target. Reject changed payloads under the same key before replaying anything.
+3. Only the winner may execute the effect. A concurrent duplicate can get a documented conflict, a bounded wait or a pending response with a status URL. Replay the stored result for a completed attempt.
+4. Commit the effect and result together where possible. For remote effects, propagate the stable key or reconcile via a durable operation record. Record a definite rejection separately from a timeout or crash. An unknown result must be reconciled before issuing another write.
+5. Cover the longest allowed retry or delayed replay interval. Specify what happens after expiry. Do not discard unresolved records merely because a timer elapsed.
 
 ## REST API Patterns
 
@@ -209,11 +221,13 @@ GET /api/tasks?status=in_progress&assignee=user123&createdAfter=2025-01-01
 
 ### Partial Updates (PATCH)
 
-Accept partial objects — only update what's provided:
+Specify the patch media type and semantics for absent fields, nulls and arrays. Apply all changes atomically. For edits based on a known version, consider a strong ETag with If-Match and handle a failed precondition. This example uses application/merge-patch+json:
 
 ```typescript
 // Only title changes, everything else preserved
 PATCH /api/tasks/123
+Content-Type: application/merge-patch+json
+
 { "title": "Updated title" }
 ```
 
@@ -281,6 +295,9 @@ function getTask(id: TaskId): Promise<Task> { ... }
 | "Nobody uses that undocumented behavior" | Hyrum's Law: if it's observable, somebody depends on it. Treat every public behavior as a commitment. |
 | "We can just maintain two versions" | Multiple versions multiply maintenance cost and create diamond dependency problems. Prefer the One-Version Rule. |
 | "Internal APIs don't need contracts" | Internal consumers are still consumers. Contracts prevent coupling and enable parallel work. |
+| "Accepting the Idempotency-Key header is enough" | The header is the contract; storing the key against the result is the implementation. A key you accept but don't honour tells the client retrying is safe when it isn't. |
+| "Our queue guarantees exactly-once delivery" | Check whether the guarantee includes the business effect. A separate write may still be repeated after a crash. |
+| "Duplicate requests are rare" | They're *correlated*. Retries spike exactly when a dependency is degraded — the moment duplicates are most likely and most expensive. |
 
 ## Red Flags
 
@@ -291,6 +308,10 @@ function getTask(id: TaskId): Promise<Task> { ... }
 - List endpoints without pagination
 - Verbs in REST URLs (`/api/createTask`, `/api/getUsers`)
 - Third-party API responses used without validation or sanitization
+- A check-then-act sequence without an atomic claim or a transaction protecting the effect
+- A fresh idempotency key on each retry instead of reusing the one created for this intent
+- The same key accepted with a different request body, silently returning the first response
+- A key retention window shorter than the longest path that can re-deliver the request
 
 ## Verification
 
@@ -303,3 +324,5 @@ After designing an API:
 - [ ] New fields are additive and optional (backward compatible)
 - [ ] Naming follows consistent conventions across all endpoints
 - [ ] API documentation or types are committed alongside the implementation
+- [ ] Verify status values round-trip across filters and response schemas, including unknown values and at least one existing consumer.
+- [ ] Test repeated writes and document their retry semantics. For keyed operations test concurrent duplicates, changed payloads, cross-tenant isolation, lost responses, reconciliation and key expiry.

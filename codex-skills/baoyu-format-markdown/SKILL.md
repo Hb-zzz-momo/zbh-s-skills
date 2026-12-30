@@ -1,8 +1,8 @@
 ---
 name: baoyu-format-markdown
 description: Formats plain text or markdown files with frontmatter, titles, summaries, headings, bold, lists, and code blocks. Use when user asks to "format markdown", "beautify article", "add formatting", or improve article layout. Outputs to {filename}-formatted.md.
-version: 1.57.0
 metadata:
+  version: 1.57.0
   openclaw:
     homepage: https://github.com/JimLiu/baoyu-skills#baoyu-format-markdown
     requires:
@@ -29,7 +29,7 @@ Concrete `AskUserQuestion` references below are examples — substitute the loca
 
 ## Script Directory
 
-Scripts in `scripts/` subdirectory. `{baseDir}` = this SKILL.md's directory path. Resolve `${BUN_X}` runtime: if `bun` installed → `bun`; if `npx` available → `npx -y bun`; else suggest installing bun. Replace `{baseDir}` and `${BUN_X}` with actual values.
+Scripts in `scripts/` subdirectory. `{baseDir}` = this SKILL.md's directory path. Use an existing Bun runtime for the script examples. On Windows, check `D:/CodexToolchains/bun-compat/node_modules/@oven/bun-windows-x64/bin/bun.exe` when `bun` is absent from PATH. Verify the executable with `--version` and use its quoted path with PowerShell’s `&` operator in place of `${BUN_X}`. If needed, use `npx -y bun` with the configured cache and installation permissions.
 
 | Script | Purpose |
 |--------|---------|

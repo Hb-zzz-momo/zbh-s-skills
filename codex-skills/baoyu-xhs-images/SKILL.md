@@ -1,8 +1,8 @@
 ---
 name: baoyu-xhs-images
 description: Generates infographic image card series with 12 visual styles, 8 layouts, and 3 color palettes. Breaks content into 1-10 cartoon-style image cards optimized for social media engagement. Use when user mentions "小红书图片", "小红书种草", "小绿书", "微信图文", "微信贴图", "image cards", "图片卡片", baoyu-xhs-images, or wants social media infographic series.
-version: 2.0.1
 metadata:
+  version: 2.0.1
   openclaw:
     homepage: https://github.com/JimLiu/baoyu-skills#baoyu-xhs-images
 ---
@@ -12,6 +12,8 @@ metadata:
 ## 本用户内容偏好：炒技鼠鼠王
 
 任务属于“炒技鼠鼠王”或 `E:/project/自媒体` 时，先读取 [文章与模块配图规则](../shushuwang-article-illustration/SKILL.md)。该用户默认要文章配少量必要的原 Logo 衍生插画，不是信息图卡系列。只需要模块插画时使用共享规则与 imagegen，不自动套用本技能的卡片拆分、满版标题和信息图布局；仅在用户明确要求图卡系列时使用本技能的图卡流程。其他用户和项目不受此偏好影响。
+
+图卡中的时间、地点、人物、事项、结果、数字和二维码必须来自 [多载体宣传内容工作流](C:/Users/zbh/.agents/skills/writing/publicity-content-workflow-zh/SKILL.md) 的已冻结事实母版；不得为了版式补写或改写事实。
 
 Break down complex content into eye-catching image card series with multiple style options.
 

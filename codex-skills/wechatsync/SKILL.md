@@ -27,16 +27,18 @@ Publish and sync Markdown/HTML articles to 29+ content platforms via CLI.
 
 ## Prerequisites
 
-This skill requires external tools that the user must install themselves:
+Use an existing [CLI](https://github.com/wechatsync/Wechatsync/tree/v2/packages/cli) and the [browser extension](https://github.com/wechatsync/Wechatsync/tree/v2/packages/extension) with the intended account signed in. Verify the package version from its installed `package.json` and the supported flags from `sync --help`. The global launcher may resolve to an older build.
 
-1. **CLI tool** (`@wechatsync/cli`): Open-source npm package ([source code](https://github.com/wechatsync/Wechatsync/tree/v2/packages/cli)). Install with `npm install -g @wechatsync/cli`
-2. **Chrome extension**: Open-source browser extension ([source code](https://github.com/wechatsync/Wechatsync/tree/v2/packages/extension)). Install from [Chrome Web Store](https://chrome.google.com/webstore/detail/hchobocdmclopcbnibdnoafilagadion) or [download ZIP](https://www.wechatsync.com/#install)
-3. **Token**: User-generated token set in extension settings. The token is created locally by the user and used only for localhost communication between CLI and extension. Set via `export WECHATSYNC_TOKEN="your-token"`
-4. **Platform logins**: Log in to target platforms in browser (extension uses existing browser cookies, no credentials are stored or transmitted)
+本机可选用 D 盘的 1.2.1 版本。PowerShell 下先查看帮助。
 
-**Security model**: All data stays local. The CLI communicates with the Chrome extension over localhost. The extension calls platform APIs directly from the browser using existing login sessions. No third-party server involved. Full source code is open and auditable.
+```powershell
+$cli = 'D:/CodexToolchains/wechatsync/1.2.1/node_modules/@wechatsync/cli/dist/index.js'
+node $cli sync --help
+```
 
-Before running any command, confirm the user has completed the prerequisites. Do not install packages on the user's behalf without explicit consent.
+使用该版本时，下文的 `wechatsync` 换成 `node $cli`。1.2.1 支持 `sync --json`，未列出 `--override` 和 `--raw`。每次显式指定一个获准平台。先用 `--dry-run` 核对参数，预演结果不能证明已连接、已写入或排版正确。
+
+Use existing pairing or the configured local token. If installation is needed, check the [official install options](https://www.wechatsync.com/#install) and stay within the user’s authorization. Never include tokens in commands, reports or chat. The CLI talks to the extension locally. Sync sends the article and media to the selected platform. Verify the authorized account before writing. Do not install, pair, change settings or publish as a side effect of checking compatibility.
 
 ## Commands
 
@@ -117,7 +119,7 @@ zhihu, juejin, csdn, jianshu, toutiao, douyin, weibo, bilibili, xiaohongshu, bai
 ## Workflow
 
 1. Resolve the target account and platforms from the current request. Check prerequisites and logins with `wechatsync platforms --auth`.
-2. For each authorized platform, run one `wechatsync sync <file> -p <platform>` call. Record its result and draft URL. If a write result is unknown, open that platform's drafts to read back the result before deciding whether to retry.
+2. For each authorized platform, run one `wechatsync sync <file> -p <platform>` call. Record its result and draft URL. Never retry an uncertain write automatically. Read back that account’s drafts before considering another write.
 3. Open each available draft in its platform editor. Check the actual account, title, body formatting, code, images and required cover against the prepared article and the platform rules above. Record verification per platform. Only report a saved draft after a successful write receipt or editor readback. When the write succeeded but the editor is unavailable, record its format as unverified.
 4. If formal publishing is in scope, verify each target editor's body and cover before its authorized publish action. Report draft creation, format verification and publication as separate outcomes.
 

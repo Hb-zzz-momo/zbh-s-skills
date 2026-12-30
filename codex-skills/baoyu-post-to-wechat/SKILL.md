@@ -1,8 +1,8 @@
 ---
 name: baoyu-post-to-wechat
 description: Posts content to WeChat Official Account (微信公众号) via API or Chrome CDP. Supports article posting (文章) with HTML, markdown, or plain text input, and image-text posting (贴图, formerly 图文) with multiple images. Markdown article workflows default to converting ordinary external links into bottom citations for WeChat-friendly output. Use when user mentions "发布公众号", "post to wechat", "微信公众号", or "贴图/图文/文章".
-version: 1.118.2
 metadata:
+  version: 1.118.2
   openclaw:
     homepage: https://github.com/JimLiu/baoyu-skills#baoyu-post-to-wechat
     requires:
@@ -16,6 +16,8 @@ metadata:
 ## 本用户内容偏好：炒技鼠鼠王
 
 为“炒技鼠鼠王”账号或 `E:/project/自媒体` 项目制作内容时，先读取 [文章与模块配图规则](../shushuwang-article-illustration/SKILL.md)。默认以文章发布形式组织内容，必要插画基于用户指定 Logo 并服务对应段落；不要因需要配图而自动选择贴图发布或海报式正文。其余发布流程和当前用户授权不变。
+
+正式发布前先执行 [多载体宣传内容工作流](C:/Users/zbh/.agents/skills/writing/publicity-content-workflow-zh/SKILL.md) 的事实母版、不确定性、合规、真实渲染和版本门禁。本 skill 只负责公众号发布操作；没有事实冻结和发布清单时不得把待确认内容发布为确定事实。
 
 ## User Input Tools
 
@@ -33,7 +35,7 @@ Respond in the user's language. If they write in Chinese, reply in Chinese; if E
 
 ## Script Directory
 
-`{baseDir}` = this SKILL.md's directory. Resolve `${BUN_X}`: prefer `bun`; else `npx -y bun`; else suggest `brew install oven-sh/bun/bun`.
+`{baseDir}` = this SKILL.md's directory. Use an existing Bun runtime for the script examples. On Windows, check `D:/CodexToolchains/bun-compat/node_modules/@oven/bun-windows-x64/bin/bun.exe` when `bun` is absent from PATH. Verify the executable with `--version` and use its quoted path with PowerShell’s `&` operator in place of `${BUN_X}`. If needed, use `npx -y bun` with the configured cache and installation permissions.
 
 | Script | Purpose |
 |--------|---------|
@@ -192,7 +194,7 @@ Ask method unless specified in EXTEND.md or CLI:
 
 Auto-generation: title = first H1/H2 or first sentence; summary = first paragraph, truncated to 120 chars.
 
-4. **Cover image** (required for API `article_type=news`): CLI `--cover` → frontmatter (`coverImage` / `featureImage` / `cover` / `image`) → `imgs/cover.png` → first inline image → stop and request one if still missing.
+4. **Cover image** (required for API `article_type=news`): Prefer a local file. Use a remote HTTP(S) URL only when authorized for this article. Dry runs show just the origin and do not fetch the cover. CLI `--cover` takes precedence over frontmatter (`coverImage` / `featureImage` / `cover_image` / `cover` / `image`). Resolve CLI paths relative to the working directory and frontmatter paths relative to the article. Pass `imgs/cover.png` explicitly if desired. Without a specified cover the API tries the first eligible inline image (including an authorized URL or a WeChat-hosted image). Stop if none is available. If an SVG body image cannot be converted, provide a PNG or JPG before retrying.
 
 ### Step 4: Publish
 
@@ -269,7 +271,7 @@ Files created:
 | Multiple images | ✓ (up to 9) | ✓ (inline) | ✓ (inline) | ✓ (inline) |
 | Themes | ✗ | ✓ | ✓ | ✓ |
 | Auto-generate metadata | ✗ | ✓ | ✓ | ✓ |
-| Default cover fallback (`imgs/cover.png`) | ✗ | ✓ | ✓ | ✗ |
+| Explicit cover (`--cover`) | ✗ | ✓ | ✓ | ✗ |
 | Comment control | ✗ | ✓ | ✓ | ✗ |
 | Requires Chrome | ✓ | ✗ | ✗ | ✓ |
 | Requires API credentials | ✗ | ✓ | ✓ | ✗ |
@@ -285,7 +287,7 @@ Files created:
 | Not logged in (browser) | First run opens browser — scan QR to log in. Set `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` to receive the QR image via Telegram |
 | Chrome not found | Set `WECHAT_BROWSER_CHROME_PATH` |
 | Title/summary missing | Use auto-generation or provide manually |
-| No cover image | Add frontmatter cover or place `imgs/cover.png` in article directory |
+| No cover image | Set a frontmatter cover or pass `--cover imgs/cover.png` |
 | Wrong comment defaults | Check `need_open_comment` / `only_fans_can_comment` in EXTEND.md |
 | Paste fails | Check system clipboard permissions |
 | `Remote publish host is required` | Set `--remote-host` or `remote_publish_host` in EXTEND.md |

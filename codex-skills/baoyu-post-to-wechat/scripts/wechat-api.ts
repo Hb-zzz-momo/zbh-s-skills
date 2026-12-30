@@ -255,13 +255,14 @@ async function uploadImagesInHtml(
     const [fullTag, src] = match;
     if (!src) continue;
 
-    if (src.startsWith("https://mmbiz.qpic.cn")) {
+    if (src.startsWith("https://mmbiz.qpic.cn/")) {
       if (collectNewsCoverFallback && !firstCoverMediaId) {
         try {
           const coverResp = await uploadImage(src, accessToken, baseDir, "material", client);
           firstCoverMediaId = coverResp.media_id;
         } catch (err) {
           console.error(`[wechat-api] Failed to reuse existing WeChat image as cover: ${src}`, err);
+          if (err instanceof Error && err.message.includes("Cannot convert .svg image")) throw err;
         }
       }
       continue;
@@ -297,6 +298,7 @@ async function uploadImagesInHtml(
       }
     } catch (err) {
       console.error(`[wechat-api] Failed to upload ${imagePath}:`, err);
+      if (err instanceof Error && err.message.includes("Cannot convert .svg image")) throw err;
     }
   }
 
@@ -331,6 +333,7 @@ async function uploadImagesInHtml(
       }
     } catch (err) {
       console.error(`[wechat-api] Failed to upload placeholder ${image.placeholder}:`, err);
+      if (err instanceof Error && err.message.includes("Cannot convert .svg image")) throw err;
     }
   }
 
@@ -484,7 +487,7 @@ Options:
   --source-url <url>  Original article URL ("阅读原文" link, max 1KB)
   --theme <name>      Theme name for markdown (default, grace, simple, modern). Default: default
   --color <name|hex>  Primary color (blue, green, vermilion, etc. or hex)
-  --cover <path>      Cover image path (local or URL)
+  --cover <path>      Cover image (local path or authorized HTTP(S) URL)
   --account <alias>   Select account by alias (for multi-account setups)
   --no-cite           Disable bottom citations for ordinary external links in markdown mode
   --dry-run           Parse and render only, don't publish
@@ -504,7 +507,7 @@ Frontmatter Fields (markdown):
   author              Author name
   digest/summary      Article summary
   sourceUrl/contentSourceUrl/content_source_url   Original article URL
-  coverImage/featureImage/cover/image   Cover image path
+  coverImage/featureImage/cover_image/cover/image   Cover image (local path or authorized HTTP(S) URL)
 
 Comments:
   Comments are enabled by default, open to all users.
@@ -767,6 +770,22 @@ async function main(): Promise<void> {
   if (sourceUrl) console.error(`[wechat-api] Source URL: ${sourceUrl}`);
   console.error(`[wechat-api] Type: ${args.articleType}`);
 
+  const rawCoverPath = (args.cover || frontmatter.coverImage || frontmatter.featureImage ||
+    frontmatter.cover_image || frontmatter.cover || frontmatter.image || "").trim();
+  const remoteCover = /^https?:\/\//i.test(rawCoverPath);
+  if (remoteCover) {
+    const url = new URL(rawCoverPath);
+    if (url.username || url.password) throw new Error("Cover URL must not contain credentials.");
+  } else if (/^(?:[a-z][a-z\d+.-]*:\/\/|[\\/]{2})/i.test(rawCoverPath)) {
+    throw new Error("Use a local file or an HTTP(S) cover URL.");
+  }
+  const coverPath = !rawCoverPath ? undefined : remoteCover
+    ? rawCoverPath.replace(/^https?:/i, (scheme) => scheme.toLowerCase())
+    : path.resolve(args.cover ? process.cwd() : baseDir, rawCoverPath);
+  if (coverPath && !remoteCover && !fs.statSync(coverPath, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error("Local cover file not found.");
+  }
+
   const extConfig = loadWechatExtendConfig();
   const resolved = resolveAccount(extConfig, args.account);
   if (resolved.name) console.error(`[wechat-api] Account: ${resolved.name} (${resolved.alias})`);
@@ -781,6 +800,7 @@ async function main(): Promise<void> {
       digest: digest || undefined,
       sourceUrl: sourceUrl || undefined,
       htmlPath,
+      coverPath: remoteCover ? new URL(coverPath!).origin : coverPath,
       contentLength: htmlContent.length,
       placeholderImageCount: contentImages.length || undefined,
       account: resolved.alias || undefined,
@@ -794,14 +814,6 @@ async function main(): Promise<void> {
   }
   console.error(`[wechat-api] Credentials source: ${creds.source}`);
 
-  const rawCoverPath = args.cover ||
-    frontmatter.coverImage ||
-    frontmatter.featureImage ||
-    frontmatter.cover ||
-    frontmatter.image;
-  const coverPath = rawCoverPath && !path.isAbsolute(rawCoverPath) && args.cover
-    ? path.resolve(process.cwd(), rawCoverPath)
-    : rawCoverPath;
   const needNewsCoverFallback = args.articleType === "news" && !coverPath;
 
   const useRemote = args.remote || resolved.default_publish_method === "remote-api";
@@ -826,7 +838,7 @@ async function main(): Promise<void> {
     let thumbMediaId = "";
 
     if (coverPath) {
-      console.error(`[wechat-api] Uploading cover: ${coverPath}`);
+      console.error(`[wechat-api] Uploading cover: ${remoteCover ? "remote image" : coverPath}`);
       const coverResp = await uploadImage(coverPath, accessToken, baseDir, "material", client);
       thumbMediaId = coverResp.media_id;
       console.error(`[wechat-api] Cover uploaded successfully, media_id: ${thumbMediaId}`);

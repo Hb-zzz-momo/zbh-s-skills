@@ -6,6 +6,9 @@ allowed-tools: Bash(opencli:*), Read, Edit, Write, Grep
 
 # opencli-sitemap-author
 
+这是保留的 1.x 站点地图工作流。OpenCLI 2.2.0 的内置技能列表不含该入口。仅在存在已授权的本地地图或明确要求编写时使用，不要求 2.2 自动发现地图或提供旧版 analyze 命令。1.x 专属文件约定仅供兼容。
+
+
 You are authoring a **task execution graph for agents**, not an SEO sitemap. The artifact should help an agent using `opencli browser` decide where it is, what path to take next, which OpenCLI adapter to prefer, and how to recover when the page disagrees with memory.
 
 Keep the sitemap small and verified. Do not crawl a whole site. Capture only task-relevant paths that you actually observed.
@@ -51,7 +54,7 @@ Phase 2 cron audit 按 token count 不按 byte count（CJK 中文 token-per-char
 ## Authoring Loop
 
 1. **Load existing memory**: read local overlay first, then global seed if present.
-2. **Verify reality**: use `opencli browser <session> state`, `find`, `network`, and `analyze`; browser state is truth. If you just completed an `opencli-adapter-author` session for this site, start from the retained browse trace under `~/.opencli/sites/<site>/traces/` as seed evidence instead of re-discovering the path from zero.
+2. **Verify reality**: check `opencli browser state --session <name>` (1.x: `opencli browser <session> state`) against the observed page. If you just completed an `opencli-adapter-author` session for this site, start from the retained browse trace under `~/.opencli/sites/<site>/traces/` as seed evidence instead of re-discovering the path from zero.
 3. **Record only durable structure**: page purpose, stable anchors, state signature, actions, workflows, API references, pitfalls.
 4. **Use stable ids**: page/action/workflow ids should survive URL params, locale text drift, and minor layout changes.
 5. **Write local draft**: update `~/.opencli/sites/<site>/sitemap/...` unless explicitly promoting to repo.
@@ -120,7 +123,7 @@ Fallback path 第一行声明触发条件 + adapter_health_update directive，�
 ```yaml
 on_adapter_fail:
   - adapter_health_update: opencli twitter post -> suspect
-  - opencli browser state (verify current page)
+  - opencli browser state --session <name> (verify current page)
   - if not on /home: goto /home
   - action:open_compose in pages/home.md
   - ...
