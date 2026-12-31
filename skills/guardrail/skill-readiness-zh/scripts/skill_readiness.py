@@ -543,14 +543,15 @@ def check_with_goals(args, manifest, context):
     """Validate declared execution constraints before starting dependency probes."""
     progress = {}
     if any(value is not None for value in (args.goal_plan, args.expect_goals, args.goal_stage, args.before)):
-        from goal_check import checkpoint, load_plan
+        from goal_check import checkpoint, load_plan, task_plan
         try:
             if not args.goal_plan:
                 raise ValueError("goal options require --goal-plan")
-            plan, digest = load_plan(args.goal_plan, args.expect_goals)
+            goal_path = task_plan(args.goal_plan)
+            plan, digest = load_plan(goal_path, args.expect_goals)
             if "start" in plan or args.goal_stage or args.before is not None:
                 stage = args.goal_stage or "before"
-                progress = checkpoint(args.goal_plan, args.expect_goals, stage, before=args.before)
+                progress = checkpoint(goal_path, args.expect_goals, stage, before=args.before)
                 progress["goal_status"] = progress.pop("status")
             else:
                 progress.update(goal_status="PLANNED", goals_sha256=digest)
@@ -583,7 +584,7 @@ def main():
             p.add_argument("--manifest", type=Path)
             p.add_argument("--profile", default="full")
             p.add_argument("--scope-reason")
-            p.add_argument("--goal-plan", type=Path)
+            p.add_argument("--goal-plan", type=Path, help="Task directory or goals.json; inherits its intake.json")
             p.add_argument("--goal-stage", choices=("before", "sample"), help="Require early execution checks")
             p.add_argument("--before", help="Retained before_sha256 for the sample stage")
             p.add_argument("--expect-goals", help="Previously recorded SHA-256 for a handoff or continuation")

@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
-from goal_coverage import check_error
+from goal_coverage import check_error, shared_checks
 
 STAGES=("intake","evidence","narrative","slide-contract","visual-system","vertical-slice","full-build","render-qa","fix-loop","ship")
 MODES=("planning-only","from-scratch","from-template","edit-existing")
@@ -26,7 +26,15 @@ REQUIRED={
 }
 
 def state_path(project): return project/"workflow-state.json"
-def load(project): return json.loads(state_path(project).read_text(encoding="utf-8"))
+def load(project):
+    checks = shared_checks()
+    path = checks.local_file(project, "workflow-state.json")
+    if not path:
+        raise ValueError("missing workflow-state.json")
+    state = checks.read_record(path)
+    if state.get("current_stage") not in STAGES or not isinstance(state.get("history"), list):
+        raise ValueError("workflow-state.json: invalid stage or history")
+    return state
 def save(project,state): state["updated_at"]=datetime.now(timezone.utc).isoformat(); state_path(project).write_text(json.dumps(state,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
 SLICE_CHECKS = (
     "theme_fit", "typography", "visual_motif", "information_density",
@@ -165,5 +173,10 @@ def main():
     a=sub.add_parser("advance"); a.add_argument("--project",type=Path,required=True); a.add_argument("--to",choices=STAGES[1:],required=True); a.set_defaults(fn=advance)
     s=sub.add_parser("status"); s.add_argument("--project",type=Path,required=True); s.set_defaults(fn=status)
     q=sub.add_parser("audit"); q.add_argument("--project",type=Path,required=True); q.set_defaults(fn=audit)
-    args=p.parse_args(); return args.fn(args)
+    args = p.parse_args()
+    try:
+        return args.fn(args)
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError) as error:
+        print(json.dumps({"status": "BLOCK", "reason": str(error)}, ensure_ascii=False))
+        return 2
 if __name__=="__main__": raise SystemExit(main())

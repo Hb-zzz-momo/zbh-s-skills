@@ -25,9 +25,9 @@
 ## 从原始要求到实物
 
 1. 先按[目标核验](../../../guardrail/skill-readiness-zh/references/goal-verification.md)编写 `goals.json`。只填本次交付范围，文件为 `presentation.pptx`，仅规划时为 `slide-spec.json`。由 `advance --to evidence` 在状态中记下原始指纹。把指纹另存于评审或交接记录，交付时与其比对。旧版没有原始指纹或用户变更范围，保留原版、原文和改动依据，在工作副本重新从 intake 建立条件并复验。禁止事后迁就稿件改条件。
-2. 每页 `goal_ids` 列出承载的条件编号，允许一页多项、一项多页，不承载条件的过渡页可空。进入视觉设计前，全部编号的并集必须等于原始清单。单独运行 `validate_contract.py` 要附加 `--goals` 和 `--expect-goals` 才检查映射。`NOT_CHECKED` 表示只核结构，`MAPPED_ONLY` 只核编号，均不足以验收成品。
+2. 每页 `goal_ids` 列出承载的条件编号，允许一页多项、一项多页，不承载条件的过渡页可空。进入视觉设计前，全部编号的并集必须等于原始清单。单独运行 `validate_contract.py` 自动取计划同目录的 `goals.json` 和 `workflow-state.json` 的开工指纹，同时核对已有的 `intake.json`、`qa/intake.json` 和 `qa/independent-criteria.json`。外部清单仍可显式传入 `--goals`、`--expect-goals`。来源不符或已有记录却缺清单时阻断。无任务记录的独立样稿仅标 `STRUCTURE_ONLY`，`MAPPED_ONLY` 只核编号，均不足以验收成品。
 3. 核对实物时，`qa/goal-evidence.json` 的每项 `location` 填实际 `slide_id`，多页用英文逗号分隔。`observed` 写可复查的事实，`sha256` 取该版 PPTX 指纹。`ship`、`audit` 和最终打包按放映顺序检查，隐藏页、显式隐藏的对象或组、游离页面和备注不能代替正文。`contains` 仅在原文确需特定字样或事先约定的测试中使用，只搜所指页面的文字对象，无法证明没有遮挡或内容正确。图示、等价表达和详细分工要打开渲染检查，把结果写入对应项。
-4. 打包时从原交接记录给 `validate_delivery.py` 传入 `--expect-goals`，从独评原文清单分别传入 `--require-id`，以检出作者起初根本没有登记的要求。未提供时仅执行包内一致性校验，不得据此宣称原始范围已独立核实。
+4. 打包时从原交接记录给 `validate_delivery.py` 传入 `--expect-goals`，从独评原文清单分别传入 `--require-id`，以检出作者起初根本没有登记的要求。未传外部指纹或独立编号未覆盖全部要求时只标 `BUNDLE_ONLY`。`missing_independent_ids` 列出缺号，重复传同一编号不能补足。恢复原交接记录后再验。即使两项齐备，也须由执行者查原始数据与语义。
 5. 例如要求详细分工，可以按“谁承担哪些设计、实现和验证工作”核对。标题只有“分工”或只有名字均不够。能清楚说明这些内容的合页应通过。明确要求每项演示时按原始清单分别验证。仅规划模式核对计划和来源，不宣称实际成品通过。
 
 ## 校验规则

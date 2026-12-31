@@ -167,6 +167,24 @@ class GateTests(unittest.TestCase):
         self.assertEqual((code, status["status"], status["goal_status"]), (2, "UNKNOWN", "BLOCK"))
         self.assertTrue(status["dependency_probes_skipped"])
 
+    def test_task_record_is_checked_before_probing_and_recovery_is_local(self):
+        import hashlib
+        self.contract()
+        plan = self.root / "goals.json"
+        plan.write_text(json.dumps({"goal": "return invoice", "assumption": "details suffice",
+                         "probe": "drop summary", "requirements": [{"id": "row", "source": "brief",
+                         "criterion": "detail row", "file": "invoice"}]}))
+        intake = self.root / "intake.json"
+        pin = hashlib.sha256(plan.read_bytes()).hexdigest()
+        intake.write_text(json.dumps({"goals": pin, "scope": ["row", "total"]}))
+        code, status = self.check("--goal-plan", self.root)
+        self.assertEqual((code, status["goal_status"]), (2, "BLOCK"))
+        self.assertTrue(status["dependency_probes_skipped"])
+        self.assertIn("total", status["goal_error"])
+        self.assertEqual(self.check()[1]["goal_status"], "NOT_CHECKED")
+        intake.write_text(json.dumps({"goals": pin, "scope": ["row"]}))
+        self.assertEqual(self.check("--goal-plan", self.root)[1]["goal_status"], "PLANNED")
+
     def test_execution_check_precedes_dependency_probe_and_requires_actual_output(self):
         plan = self.root / "goals.json"
         self.contract([{"id": "python", "kind": "executable", "command": sys.executable,

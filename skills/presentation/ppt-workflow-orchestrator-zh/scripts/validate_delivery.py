@@ -60,17 +60,23 @@ def main():
         files.append({"path": rel, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
 
     file_hashes = {item["path"]: item["sha256"] for item in files}
+    coverage = {}
     if isinstance(state, dict):
         _, error = check_error(root, state, final=True, files=file_hashes,
-                               expected_goals=args.expect_goals, required_ids=args.require_id)
+                               expected_goals=args.expect_goals, required_ids=args.require_id, coverage=coverage)
         if error:
             block("qa/goal-evidence.json", error)
     issue = final_qa_problem(root, file_hashes)
     if issue:
         block(QA_REPORT, issue)
 
+    missing = coverage.get("missing_independent_ids")
     result = {
-        "status": "PASS" if not issues else "BLOCK",
+        "status": ("BLOCK" if issues else
+                   "PASS" if args.expect_goals and missing == [] else "BUNDLE_ONLY"),
+        "missing_independent_ids": missing,
+        "scope": "Recorded checks only. Verify key facts, figures and conclusions against the originals.",
+        "goal_status": "BLOCK" if issues else "EVIDENCE_MATCHED",
         "root": str(root),
         "independent_ids_supplied": args.require_id or [],
         "external_digest_supplied": args.expect_goals is not None,
@@ -80,7 +86,9 @@ def main():
     }
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"status": result["status"], "file_count": len(files), "issues": issues}, ensure_ascii=False))
+    print(json.dumps({k: result[k] for k in ("status", "goal_status", "scope", "file_count",
+                                            "external_digest_supplied", "missing_independent_ids",
+                                            "issues")}, ensure_ascii=False))
     return 0 if not issues else 2
 
 

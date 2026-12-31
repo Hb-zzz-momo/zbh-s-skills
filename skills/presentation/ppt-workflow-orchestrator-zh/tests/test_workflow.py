@@ -139,6 +139,56 @@ class WorkflowTests(unittest.TestCase):
                 project=Path(td)/mode; self.run_cli("init","--project",project,"--mode",mode)
                 state=json.loads((project/"workflow-state.json").read_text(encoding="utf-8")); self.assertEqual(state["mode"],mode)
 
+    def test_direct_contract_inherits_and_cannot_silently_skip_handoff(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            digest = self.goal_fixture(folder, "slide-contract")
+            spec = folder / "slide-spec.json"
+            def check(*args):
+                cp = subprocess.run([sys.executable, "-X", "utf8", str(VALIDATE),
+                                     "--spec", str(spec), *args], text=True,
+                                    capture_output=True, encoding="utf-8")
+                return cp.returncode, json.loads(cp.stdout)
+            self.assertEqual(check()[1]["goal_status"], "MAPPED_ONLY")
+            content = json.loads(spec.read_text())
+            content["slides"][0]["goal_ids"] = []
+            self.write(folder, spec.name, content)
+            self.assertIn("design", str(check()[1]["issues"]))
+            self.goal_fixture(folder, "slide-contract")
+            self.assertEqual(check()[0], 0)
+            self.write(folder, "qa/intake.json", {"goals": digest, "scope": ["design", "roles"]})
+            self.assertIn("roles", str(check("--expect-goals", digest)[1]["issues"]))
+            self.write(folder, "qa/intake.json", {"goals": digest, "scope": ["design"]})
+            self.assertEqual(check()[0], 0)
+            self.write(folder, "qa/independent-criteria.json", {"ids": ["design", "roles"]})
+            self.assertIn("roles", str(check()[1]["issues"]))
+            (folder / "goals.json").unlink()
+            self.assertEqual(check()[0], 2)
+
+    def test_external_copy_and_first_intake_are_checked_by_content(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            project = root / "project"
+            digest = self.goal_fixture(project, "slide-contract")
+            copy = self.write(root, "original.json", (project / "goals.json").read_bytes())
+            args = [sys.executable, str(VALIDATE), "--spec", str(project / "slide-spec.json"),
+                    "--goals", str(copy), "--expect-goals", digest]
+            def run():
+                return subprocess.run(args, capture_output=True, text=True)
+            self.assertEqual(run().returncode, 0)
+            self.write(project, "workflow-state.json", {"current_stage": "intake", "history": []})
+            self.assertEqual(run().returncode, 0)
+            copy.write_bytes(copy.read_bytes() + b" ")
+            self.assertNotEqual(run().returncode, 0)
+            copy.write_bytes((project / "goals.json").read_bytes())
+            self.write(project, "workflow-state.json", {"current_stage": "slide-contract", "history": []})
+            self.assertNotEqual(run().returncode, 0)
+            state = self.write(project, "workflow-state.json", "{")
+            audit = self.run_cli("audit", "--project", project, ok=False)
+            self.assertEqual(audit.returncode, 2)
+            self.assertIn("workflow-state.json", json.loads(audit.stdout)["reason"])
+            self.assertEqual(state.read_text(), "{")
+
     def test_contract_rejects_unknown_evidence(self):
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
@@ -160,6 +210,7 @@ class WorkflowTests(unittest.TestCase):
             (td/"spec.json").write_text(json.dumps(spec),encoding="utf-8"); (td/"sources.md").write_text("| ID | 来源 |\n|---|---|\n| SRC-001 | 本地计划 |\n",encoding="utf-8")
             cp=subprocess.run([sys.executable,str(VALIDATE),"--spec",str(td/"spec.json"),"--sources",str(td/"sources.md")],text=True,capture_output=True)
             self.assertEqual(cp.returncode,0,cp.stdout+cp.stderr)
+            self.assertEqual(json.loads(cp.stdout)["status"], "STRUCTURE_ONLY")
 
     def prepare_ship(self, project, stage, *, body="checked records", hidden=False, hide_box=False, hide_group=False):
         digest = self.goal_fixture(project, stage)
@@ -253,8 +304,15 @@ class WorkflowTests(unittest.TestCase):
             self.write(project, "qa/pass2/qa-report.md", self.report("PASS", sha))
             success = validate()
             self.assertEqual(success.returncode, 0, success.stdout + success.stderr)
+            self.assertEqual(json.loads(success.stdout)["status"], "BUNDLE_ONLY")
             digest = json.loads((project / "workflow-state.json").read_text())["goals_sha256"]
-            self.assertEqual(validate("--expect-goals", digest, "--require-id", "design").returncode, 0)
+            checked = validate("--expect-goals", digest, "--require-id", "design")
+            self.assertEqual(checked.returncode, 0)
+            self.assertEqual(json.loads(checked.stdout)["status"], "PASS")
+            self.write(project, "qa/intake.json", {"goals": digest, "scope": ["design", "extra"]})
+            self.assertIn("extra", validate().stdout)
+            self.write(project, "qa/intake.json", {"goals": digest, "scope": ["design"]})
+            self.assertEqual(validate().returncode, 0)
             self.assertIn("omitted from original plan", validate("--require-id", "roles").stdout)
             self.assertIn("handoff digest", validate("--expect-goals", "0" * 64).stdout)
             self.write(project, "workflow-state.json", b"{malformed")
@@ -264,6 +322,35 @@ class WorkflowTests(unittest.TestCase):
             report = json.loads((project / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(report["status"], "BLOCK")
             self.assertEqual({i["path"] for i in report["issues"]}, {"workflow-state.json", "qa/pass2/qa-report.md"})
+
+    def test_partial_or_duplicate_independent_ids_are_not_full_coverage(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            sha = self.prepare_ship(p, "ship")
+            self.write(p, "qa/pass2/qa-report.md", self.report("PASS", sha))
+            for rel in ("presentation.pdf", "brief.md", "sources.md", "claim-evidence-map.md",
+                        "storyline.md", "PRESENTATION_DESIGN.md", "qa/pass1/qa-report.md",
+                        "qa/fix-log.md", "speaker-timing.json", "assets/a", "data/a", "src/a"):
+                self.write(p, rel, "fixture")
+            goals = json.loads((p / "goals.json").read_text())
+            goals["requirements"].append(dict(goals["requirements"][0], id="roles", contains=["Roles"]))
+            digest = hashlib.sha256(self.write(p, "goals.json", goals).read_bytes()).hexdigest()
+            state = json.loads((p / "workflow-state.json").read_text())
+            self.write(p, "workflow-state.json", dict(state, goals_sha256=digest))
+            spec = json.loads((p / "slide-spec.json").read_text())
+            spec["slides"][0]["goal_ids"].append("roles")
+            self.write(p, "slide-spec.json", spec)
+            proof = json.loads((p / "qa/goal-evidence.json").read_text())
+            proof["results"].append(dict(proof["results"][0], id="roles"))
+            self.write(p, "qa/goal-evidence.json", dict(proof, goals_sha256=digest))
+            cmd = [sys.executable, str(DELIVERY), str(p), "--output", str(p / "manifest.json"),
+                   "--expect-goals", digest, "--require-id", "design"]
+            partial = json.loads(subprocess.check_output(cmd + ["--require-id", "design"]))
+            self.assertEqual(partial["status"], "BUNDLE_ONLY")
+            self.assertEqual(partial["missing_independent_ids"], ["roles"])
+            complete = json.loads(subprocess.check_output(cmd + ["--require-id", "roles"]))
+            self.assertEqual(complete["status"], "PASS")
+            self.assertEqual(complete["missing_independent_ids"], [])
 
     def test_delivery_rejects_non_self_contained_bundle(self):
         with tempfile.TemporaryDirectory() as td:

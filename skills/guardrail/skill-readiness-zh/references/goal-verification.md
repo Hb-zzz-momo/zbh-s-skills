@@ -28,7 +28,11 @@ $check = "scripts/goal_check.py"
 python $check plan "$dir/goals.json"
 ```
 
-看到 `PLANNED` 后，在已有任务记录或评审交接中单独保留输出的 `goals_sha256`。这是该版本文件的指纹。续做时传递原文位置、指纹、负责项和未决项，交付时从原记录读取 `$expected`，禁止从待验文件重新生成预期值。也可在已有 `skill_readiness.py check` 命令上附加 `--goal-plan` 及续做时的 `--expect-goals`。`READY` 只代表依赖符合所选范围。
+执行者将首次 `PLANNED` 输出作为原有开工记录保留。清单目录下的 `intake.json` 可直接用该输出，含 `goals_sha256` 和 `scope`（完整编号列表），兼容已有的 `goals` 指纹字段。不要用重定向覆盖原记录，不从待验稿重算预期。已有其他等效记录时直接取其指纹作为 `$expected`，无需再造一份。
+
+`plan`、`before`、`sample`、`verify` 和 `check --goal-plan` 可指向同一任务目录或清单文件，自动核对同目录开工记录。已保存指纹时可省略下文的 `--expect` 或 `--expect-goals`，同时提供时必须一致。`verify` 未指定清单时只取 `--evidence` 所在目录，不搜索其他任务。开工记录不能充当预览、试作或成品，确需同名文件时把独立成果目录交给 `--root`。无开工记录时允许首次规划，不能仅凭待验清单通过试作或交付。依赖检查未接任务时 `NOT_CHECKED` 只表示没查目标。
+
+直调、续做和委派时自动沿用原文位置、版本、负责项和未决项。缺失或冲突时先恢复独立保存的原件，若确有新要求，保留依据并按新版本重验。执行者须打开最终实物核对关键事实、数字和推论。
 
 每条必需条件应有独立 `id`、原文定位 `source`、可观察的 `criterion` 和相对路径 `file`。可选的 `json_equal` 比较完整 JSON 值及类型，`exact_text` 严格比较 UTF-8 文本（含换行，仅显式期望空串时允许空文件），`contains` 检查非空字面字符串列表。数值容差、图像表意和真实业务逻辑使用相应领域实测；脚本不执行输入中的代码。测试样例只约束相应测试输入。
 
@@ -83,7 +87,7 @@ python $check verify "$dir/goals.json" --expect $expected --evidence "$dir/evide
 
 - `BLOCK` 或非零退出时查对应项。遗漏则补做、过期则重测，目标变更则从新原文记录原因和受影响项，保留旧版并重新确定预期。不要仅刷新指纹。未解决时保留可交付部分，明确缺口。
 - `EVIDENCE_MATCHED` 表示记录与声明的检查一致。`content_checks` 列明实际核过内容的项，`record_only` 只查记录、文件及版本。两者都无法证明最初列全了要求、文字一定属实或外部验收已通过。
-- 由独立评审先依据原文还原条件，核对最终实物和反例，再看作者清单。对齐同义编号后，运行 `plan` 或 `verify` 时从独立记录逐项附加 `--require-id`。例如原文另有退款时，传入 `--require-id create --require-id refund`。若原文只要求创建，则只核 `create`。不得从作者清单复制出第二份预期。`independent_ids_checked` 为空表示没有独立编号比对。发现漏项就回到原要求补做。文件指纹仅用于发现版本变化，不能防止同时替换全部记录。
+- 由独立评审先依据原文还原条件，核对最终实物和反例，再看作者清单。对齐同义编号后，运行 `plan` 或 `verify` 时从独立记录逐项附加 `--require-id`。例如原文另有退款时，传入 `--require-id create --require-id refund`。若原文只要求创建，则只核 `create`。不得从作者清单复制出第二份预期。`independent_ids_checked` 为空表示没有独立编号比对，`missing_independent_ids` 列出未被独立编号覆盖的项。发现漏项就回到原要求补做。文件指纹仅用于发现版本变化，不能防止同时替换全部记录。
 
 ## 5. 怎么复验这套检查
 

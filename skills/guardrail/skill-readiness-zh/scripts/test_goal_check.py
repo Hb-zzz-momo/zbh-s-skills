@@ -56,6 +56,80 @@ class GoalTests(unittest.TestCase):
         from goal_check import checkpoint
         return checkpoint(self.plan, self.digest, stage, before=before)
 
+    def test_saved_intake_keeps_scope_on_correction_and_explicit_repin(self):
+        self.freeze(exact_text="one")
+        self.record("one")
+        self.check()
+        saved = self.digest
+        receipt = self.root / "intake.json"
+        receipt.write_text(json.dumps({"goals": saved, "scope": ["output"]}))
+        self.assertEqual(verify(self.root, None, self.proof)["checked"], ["output"])
+        self.req["exact_text"] = "two"
+        self.plan.write_text(json.dumps(self.goal), encoding="utf8")
+        self.digest = sha256(self.plan.read_bytes()).hexdigest()
+        self.record("two")
+        with self.assertRaisesRegex(ValueError, "conflicting goals"):
+            self.check()
+        with self.assertRaisesRegex(ValueError, "goals changed"):
+            load_plan(self.plan)
+        self.freeze(exact_text="one")
+        self.record("one")
+        self.assertEqual(self.check()["status"], "EVIDENCE_MATCHED")
+        receipt.write_text(json.dumps({"goals_sha256": saved, "scope": ["output", "missing"]}))
+        with self.assertRaisesRegex(ValueError, "missing"):
+            self.check()
+
+    def test_scope_is_local_and_malformed_intake_cannot_fall_back(self):
+        self.freeze()
+        receipt = self.root / "intake.json"
+        child = self.root / "other"
+        child.mkdir()
+        (child / "goals.json").write_bytes(self.plan.read_bytes())
+        for invalid in ['{}', 'null', '{"goals":1,"goals":2}',
+                        json.dumps({"goals": self.digest, "scope": []}),
+                        json.dumps({"goals": self.digest, "scope": ["output", "output"]}),
+                        json.dumps({"status": "BLOCK", "goals": self.digest})]:
+            receipt.write_text(invalid)
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                load_plan(self.plan, self.digest)
+            self.assertEqual(load_plan(child)[1], self.digest)
+
+    def test_receipt_is_not_a_preview_or_deliverable_but_separate_output_is_valid(self):
+        from goal_check import checkpoint
+        self.req["file"] = "intake.json"
+        self.freeze(contains=["output"])
+        self.artifact = self.root / "intake.json"
+        self.record(json.dumps({"goals": self.digest, "scope": ["output"]}))
+        with self.assertRaisesRegex(ValueError, "circular evidence"):
+            self.check()
+        folder = self.root / "generated"
+        folder.mkdir()
+        self.artifact = folder / "intake.json"
+        self.record("output belongs to the other directory")
+        self.proof.write_text(json.dumps(self.report))
+        self.assertEqual(verify(self.plan, None, self.proof, folder)["content_checks"], ["output"])
+        self.req["file"] = "file.txt"
+        self.goal["start"] = {
+            "before": [{"id": "output", "file": "intake.json", "json_fields": {"scope": ["output"]}}],
+            "sample": [{"id": "output", "file": "trial", "exact_text": "first row"}]}
+        self.plan.write_text(json.dumps(self.goal))
+        (self.root / "intake.json").write_text(json.dumps(
+            {"goals": sha256(self.plan.read_bytes()).hexdigest(), "scope": ["output"]}))
+        with self.assertRaisesRegex(ValueError, "reused evidence path"):
+            checkpoint(self.plan, None, "before")
+
+    def test_inherited_pin_preserves_preflight_and_sample_checks(self):
+        from goal_check import checkpoint
+        self.staged()
+        (self.root / "intake.json").write_text(json.dumps(
+            {"status": "PLANNED", "goals_sha256": self.digest, "scope": ["output"]}))
+        before = checkpoint(self.root, None, "before")["before_sha256"]
+        self.assertEqual(checkpoint(self.root, None, "sample", before=before)["status"],
+                         "SAMPLE_MATCHED")
+        self.route.write_text('{"external":true,"queries":[]}')
+        with self.assertRaises(ValueError):
+            checkpoint(self.root, None, "sample", before=before)
+
     def test_wrong_route_stops_before_any_sample_or_batch(self):
         self.staged()
         self.sample.unlink()

@@ -61,8 +61,50 @@ def slide_texts(raw):
         return out
 
 
+def project_plan(project, checks, *, expected=None, required_ids=None, goals=None,
+                 standalone=False, intake=False):
+    """One source of project constraints for direct, stage and package checks."""
+    local = checks.local_file(project, "goals.json")
+    if standalone:
+        state = checks.local_file(project, "workflow-state.json")
+        if state:
+            workflow = checks.read_record(state)
+            saved = workflow.get("goals_sha256")
+            if not saved and workflow.get("current_stage") != "intake":
+                raise ValueError("workflow-state.json: missing goals digest; recover the original intake")
+            if saved and expected is not None and expected != saved:
+                raise ValueError("workflow-state.json: conflicting goals digest; check original intake")
+            expected = saved or expected
+        expected, scope = checks.intake_pin(project, expected)
+    else:
+        scope = None
+
+    expected, audit_scope = checks.intake_pin(project, expected, "qa/intake.json")
+    criteria = checks.local_file(project, "qa/independent-criteria.json")
+    if not local and not goals:
+        if standalone and expected is None and not criteria:
+            return None, None
+        raise ValueError("missing goals.json; restore the original checklist")
+    plan, digest = checks.load_plan(goals or local, expected, required_ids, pinned=not intake)
+    if goals and local and checks.task_plan(goals).resolve() != local:
+        # An explicit copy may be outside the working folder, but must match the local version too.
+        checks.load_plan(local, digest)
+    ids = {r["id"] for r in plan["requirements"]}
+    for original in (scope, audit_scope):
+        if original and set(original) != ids:
+            raise ValueError(f"unmatched intake IDs: {sorted(set(original) ^ ids)}")
+    if criteria:
+        independent = checks.read_record(criteria).get("ids")
+        if not isinstance(independent, list) or not independent or not all(
+                isinstance(i, str) and i.strip() == i and i for i in independent) or len(set(independent)) != len(independent):
+            raise ValueError("invalid independent-criteria.json IDs")
+        if set(independent) - ids:
+            raise ValueError(f"omitted from original plan: {sorted(set(independent) - ids)}")
+    return plan, digest
+
+
 def check_project(project, state, *, intake=False, contract=False, final=False, files=None,
-                  expected_goals=None, required_ids=None):
+                  expected_goals=None, required_ids=None, coverage=None):
     """Return the locked digest. Raise on missing, stale or inconsistent evidence."""
     checks = shared_checks()
     goals = project / "goals.json"
@@ -71,7 +113,8 @@ def check_project(project, state, *, intake=False, contract=False, final=False, 
         raise ValueError("no original goals digest; recover the intake record or start a reviewed copy")
     if expected_goals is not None and expected_goals != expected:
         raise ValueError("workflow differs from the original handoff digest")
-    plan, digest = checks.load_plan(goals, expected, required_ids)
+    plan, digest = project_plan(project, checks, expected=expected, required_ids=required_ids,
+                                intake=intake)
     requirements = {r["id"]: r for r in plan["requirements"]}
     planning = state.get("mode") == "planning-only"
     artifact = "slide-spec.json" if planning else "presentation.pptx"
@@ -81,7 +124,7 @@ def check_project(project, state, *, intake=False, contract=False, final=False, 
     if not (contract or final):
         return digest
 
-    spec = checks.parse((project / "slide-spec.json").read_bytes())
+    spec = checks.read_record(project / "slide-spec.json")
     issues = validate(spec, goal_ids=set(requirements))
     if issues:
         raise ValueError(str(issues[:3]))
@@ -107,14 +150,20 @@ def check_project(project, state, *, intake=False, contract=False, final=False, 
         return "\n".join(selected)
 
     checks.verify(goals, digest, proof, project, text_reader=lambda _, row: locate(row))
-    for row in checks.parse(proof.read_bytes())["results"]:
+    for row in checks.read_record(proof)["results"]:
         locate(row)
         if row["sha256"] != sha256(raw).hexdigest():
             raise ValueError("PPTX changed during evidence verification")
     if files is not None:
-        for rel in ("workflow-state.json", "goals.json", "slide-spec.json", artifact, "qa/goal-evidence.json"):
+        protected = ["workflow-state.json", "goals.json", "slide-spec.json", artifact, "qa/goal-evidence.json"]
+        for rel in ("intake.json", "qa/intake.json", "qa/independent-criteria.json"):
+            if rel in files or (project / rel).exists():
+                protected.append(rel)
+        for rel in protected:
             if files.get(rel) != sha256((project / rel).read_bytes()).hexdigest():
                 raise ValueError(f"changed during delivery validation: {rel}")
+    if coverage is not None:
+        coverage["missing_independent_ids"] = sorted(requirements.keys() - set(required_ids or []))
     return digest
 
 

@@ -2,7 +2,7 @@
 name: skill-readiness-zh
 description: Skill 调用前的依赖就绪检查与全库状态盘点，分别核验工具、版本、资料、账号服务和活动 MCP；缺失、未知、过期均阻断执行。用于调用前检查、工具资料补齐、Skill 状态、环境是否安装齐全；不把技能可读当作功能可用。
 metadata:
-  version: "1.0.6"
+  version: "1.0.7"
 ---
 
 # Skill 状态与执行前检查
@@ -36,7 +36,7 @@ check 仅 READY 返回 0；其他状态返回非零。inventory 返回 0 仅表�
 
 ## 依赖与目标分开验
 
-所有来源的 Skill 共用全局第一性原理规则。`check` 的 `status` 仅说明当前依赖，`goal_status` 默认 `NOT_CHECKED`。多项硬要求、交接或高影响任务，先从原文固定通过条件、关键假设和反例，复用已有等效记录。没有等效记录时按[目标核验](references/goal-verification.md)执行。`--goal-plan` 可在执行前检查条件，续做须与先前独立保留的 `--expect-goals` 比对。`PLANNED` 只表示条件已登记。
+所有来源的 Skill 共用全局第一性原理规则。`check` 的 `status` 仅说明当前依赖，`goal_status` 默认 `NOT_CHECKED`。多项硬要求、交接或高影响任务，先从原文固定通过条件、关键假设和反例，复用已有等效记录。没有等效记录时按[目标核验](references/goal-verification.md)执行。`--goal-plan` 接受任务目录或清单。续做沿用同目录 `intake.json` 中的原始指纹和范围，另存的指纹用 `--expect-goals` 比对，冲突即停。`PLANNED` 只表示条件已登记。
 
 先用拟执行入口的实际解析或安全预览核对限制。高成本或高返工风险时，须再用最小安全试作验证实际过程和首件质量，符合预设条件再扩大。复用领域等效检查，否则在目标文件中声明 `start`。此时 `check --goal-plan ... --expect-goals ...` 默认在依赖探测前核对路径，试作后加 `--goal-stage sample --before ...`。依赖状态与目标状态都要检查。目标失败返回非零，未探测的依赖标为 `UNKNOWN`。未启用阶段检查的旧记录不能证明执行合规。
 

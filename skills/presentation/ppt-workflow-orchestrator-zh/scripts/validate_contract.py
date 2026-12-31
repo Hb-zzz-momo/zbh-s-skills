@@ -5,7 +5,6 @@ from pathlib import Path
 
 REQUIRED = ("slide_id","section","purpose","audience_takeaway","claim","evidence_refs","visual_type","layout_family","dominant_asset","content_blocks","text_budget","source_footer","speaker_notes","qa_checks")
 
-def load(path: Path): return json.loads(path.read_text(encoding="utf-8"))
 def load_sources(path: Path):
     text=path.read_text(encoding="utf-8-sig")
     if path.suffix.lower()==".json" or text.lstrip().startswith(("{","[")): return json.loads(text)
@@ -60,18 +59,19 @@ def main():
     a=p.parse_args()
     goal_ids = None
     try:
-        if a.goals is not None or a.expect_goals is not None:
-            if not a.goals or not a.expect_goals:
-                raise ValueError("--goals and --expect-goals must be provided together")
-            from goal_coverage import shared_checks
-            plan, _ = shared_checks().load_plan(a.goals, a.expect_goals)
+        from goal_coverage import project_plan, shared_checks
+        checks = shared_checks()
+        plan, _ = project_plan(a.spec.parent, checks, goals=a.goals,
+                               expected=a.expect_goals, standalone=True)
+        if plan is not None:
             goal_ids = {r["id"] for r in plan["requirements"]}
-        issues=validate(load(a.spec),load_sources(a.sources) if a.sources else None, goal_ids)
-    except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
-        issues=[{"severity":"BLOCKER","path":"contract","message":str(error)}]
-    result={"status":"PASS" if not issues else "BLOCK","issues":issues,
-            "goal_status": ("NOT_CHECKED" if not a.goals and not a.expect_goals else
-                            "BLOCK" if issues else "MAPPED_ONLY")}
+        issues = validate(checks.read_record(a.spec),
+                          load_sources(a.sources) if a.sources else None, goal_ids)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, ImportError) as error:
+        issues = [{"severity": "BLOCKER", "path": "contract", "message": str(error)}]
+    result = {"status": "BLOCK" if issues else "PASS" if goal_ids else "STRUCTURE_ONLY",
+              "issues": issues,
+              "goal_status": "BLOCK" if issues else "MAPPED_ONLY" if goal_ids else "NOT_CHECKED"}
     raw=json.dumps(result,ensure_ascii=False,indent=2); print(raw)
     if a.output: a.output.parent.mkdir(parents=True,exist_ok=True); a.output.write_text(raw+"\n",encoding="utf-8")
     return 0 if not issues else 2
