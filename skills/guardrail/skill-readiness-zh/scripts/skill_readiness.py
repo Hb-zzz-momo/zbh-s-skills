@@ -539,6 +539,31 @@ def markdown(report):
     return "\n".join(lines) + "\n"
 
 
+def check_with_goals(args, manifest, context):
+    """Validate declared execution constraints before starting dependency probes."""
+    progress = {}
+    if any(value is not None for value in (args.goal_plan, args.expect_goals, args.goal_stage, args.before)):
+        from goal_check import checkpoint, load_plan
+        try:
+            if not args.goal_plan:
+                raise ValueError("goal options require --goal-plan")
+            plan, digest = load_plan(args.goal_plan, args.expect_goals)
+            if "start" in plan or args.goal_stage or args.before is not None:
+                stage = args.goal_stage or "before"
+                progress = checkpoint(args.goal_plan, args.expect_goals, stage, before=args.before)
+                progress["goal_status"] = progress.pop("status")
+            else:
+                progress.update(goal_status="PLANNED", goals_sha256=digest)
+        except (ValueError, TypeError, RuntimeError, OSError) as error:
+            return {"schema_version": 1, "checked_at": now(), "status": "UNKNOWN",
+                    "full_skill_ready": False, "skill": {"path": str(args.skill)},
+                    "dependency_probes_skipped": True, "goal_status": "BLOCK",
+                    "goal_error": str(error)}, 2
+    result = check(args.skill, manifest, args.profile, args.scope_reason, context)
+    result.update(progress)
+    return result, 0 if result["status"] == "READY" else 2
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -559,6 +584,8 @@ def main():
             p.add_argument("--profile", default="full")
             p.add_argument("--scope-reason")
             p.add_argument("--goal-plan", type=Path)
+            p.add_argument("--goal-stage", choices=("before", "sample"), help="Require early execution checks")
+            p.add_argument("--before", help="Retained before_sha256 for the sample stage")
             p.add_argument("--expect-goals", help="Previously recorded SHA-256 for a handoff or continuation")
         if operation == "inventory":
             p.add_argument("--root", action="append", help="label=absolute-path; repeat for all intended roots")
@@ -580,18 +607,7 @@ def main():
             if args.manifest and not args.manifest.is_file():
                 raise ValueError("Explicit manifest does not exist: " + str(args.manifest))
             manifest = args.manifest or find_manifest(args.skill)
-            result = check(args.skill, manifest, args.profile, args.scope_reason, context)
-            code = 0 if result["status"] == "READY" else 2
-            if args.goal_plan is not None or args.expect_goals is not None:
-                from goal_check import load_plan
-                try:
-                    if not args.goal_plan:
-                        raise ValueError("--expect-goals requires --goal-plan")
-                    _, digest = load_plan(args.goal_plan, args.expect_goals)
-                    result.update(goal_status="PLANNED", goals_sha256=digest)
-                except (ValueError, TypeError, RuntimeError, OSError) as error:
-                    result.update(goal_status="BLOCK", goal_error=str(error))
-                    code = 2
+            result, code = check_with_goals(args, manifest, context)
         else:
             pairs = [item.split("=", 1) for item in args.root] if args.root else list(defaults().items())
             if any(len(pair) != 2 or not pair[0] or not pair[1] for pair in pairs):

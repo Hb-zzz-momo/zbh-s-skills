@@ -52,13 +52,50 @@ def indexed(rows):
     return result
 
 
+def relative_file(row, name):
+    path = row["file"]
+    text(path, f"{name}.file")
+    require(not re.search(r"[:\\\x00]", path) and all(
+        p not in ("", ".", "..") and not p.endswith((" ", ".")) for p in path.split("/")
+    ), f"{name}: use a relative file path inside the evidence root")
+    return path
+
+
+def validate_start(start, items):
+    fields(start, ("before", "sample"))
+    used = {row["file"] for row in items.values()}
+    for stage in ("before", "sample"):
+        rows = indexed(start[stage])
+        require(rows.keys() <= items.keys(), f"{stage}: reference original requirement IDs")
+        files = set()
+        for name, row in rows.items():
+            fields(row, ("id", "file"), ("json_equal", "json_fields", "exact_text"))
+            path = relative_file(row, name)
+            require(path not in used, f"{stage}: separate route, sample and delivery files")
+            files.add(path)
+            require(len(row) == 3, f"{stage}.{name}: specify one observable check")
+            if "json_fields" in row:
+                wanted = row["json_fields"]
+                require(isinstance(wanted, dict) and wanted and all(k.strip() for k in wanted),
+                        f"{name}: nonempty JSON fields required")
+            expected = row.get("exact_text", row.get("json_equal", row.get("json_fields")))
+            require(expected is not None, f"{name}: missing observation")
+            if "exact_text" in row or isinstance(expected, str):
+                text(expected, f"{stage}.{name}")
+            if isinstance(expected, dict):
+                verdicts = {"ok", "pass", "passed", "status", "success", "verdict", "通过", "状态"}
+                require({k.strip().casefold() for k in expected} - verdicts,
+                        f"{name}: a verdict alone is not an observation")
+        used.update(files)
+
+
 def load_plan(path, expected=None, required_ids=None):
     raw = Path(path).read_bytes()
     digest = sha256(raw).hexdigest()
     if expected is not None:
         require(expected == digest, "goals changed: compare with the independently saved original")
     plan = parse(raw)
-    fields(plan, ("goal", "assumption", "probe", "requirements"))
+    fields(plan, ("goal", "assumption", "probe", "requirements"), ("start",))
     for key in ("goal", "assumption", "probe"):
         text(plan[key], key)
     items = indexed(plan["requirements"])
@@ -70,12 +107,9 @@ def load_plan(path, expected=None, required_ids=None):
         require(not missing, f"omitted from original plan: {sorted(missing)}")
     for name, row in items.items():
         fields(row, ("id", "source", "criterion", "file"), ("exact_text", "json_equal", "contains"))
-        for key in ("source", "criterion", "file"):
+        for key in ("source", "criterion"):
             text(row[key], f"{name}.{key}")
-        path = row["file"]
-        require(not re.search(r"[:\\\x00]", path) and all(
-            p not in ("", ".", "..") and not p.endswith((" ", ".")) for p in path.split("/")
-        ), f"{name}: use a relative file path inside the evidence root")
+        relative_file(row, name)
         if "contains" in row:
             terms = row["contains"]
             require(isinstance(terms, list) and terms and all(
@@ -83,6 +117,8 @@ def load_plan(path, expected=None, required_ids=None):
             ), f"{name}: contains needs nonempty strings")
         if "exact_text" in row:
             require(isinstance(row["exact_text"], str), f"{name}: exact_text needs a string")
+    if "start" in plan:
+        validate_start(plan["start"], items)
     return plan, digest
 
 
@@ -90,17 +126,74 @@ def canonical(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True)
 
 
+def compare_content(name, target, raw):
+    if "json_equal" in target:
+        require(canonical(parse(raw)) == canonical(target["json_equal"]), f"{name}: JSON mismatch")
+    if "json_fields" in target:
+        observed = parse(raw)
+        require(isinstance(observed, dict), f"{name}: expected a JSON object")
+        for key, wanted in target["json_fields"].items():
+            require(key in observed and canonical(observed[key]) == canonical(wanted),
+                    f"{name}: JSON field mismatch: {key}")
+    if "exact_text" in target:
+        require(raw.decode("utf-8") == target["exact_text"], f"{name}: exact text mismatch")
+
+
+def _early_files(plan, goals, digest, stage, before=None, *, final=False, exclude=()):
+    """Read existing local observations. Never run commands supplied in a plan."""
+    require("start" in plan, "no start checks in this plan")
+    require(stage in ("before", "sample"), "expected before or sample")
+    require(stage == "sample" or before is None, "before stage does not take a previous result")
+    base = Path(goals).resolve(strict=True).parent
+    blocked = {Path(goals).resolve(), *exclude}
+    result = {"goals_sha256": digest}
+    for phase in ("before", "sample"):
+        snapshots = {}
+        # A changed route must not silently pick up an old trial of the same name.
+        folder = base if phase == "before" else base / digest
+        require(folder.resolve() == folder, f"{phase}: expected a dedicated evidence directory")
+        for row in plan["start"][phase]:
+            name = f"{phase}.{row['id']}"
+            file = (folder / row["file"]).resolve()
+            require(file.is_relative_to(folder) and file.is_file() and file not in blocked,
+                    f"{name}: missing, invalid or reused evidence path: {file}")
+            if file not in snapshots:
+                snapshots[file] = file.read_bytes()
+            compare_content(name, row, snapshots[file])
+        blocked.update(snapshots)
+        # Also bind fields that were not asserted, e.g. the selected runtime or template.
+        hashes = {p.relative_to(base).as_posix(): sha256(raw).hexdigest() for p, raw in snapshots.items()}
+        digest = sha256(canonical([digest, phase, hashes]).encode()).hexdigest()
+        result[phase + "_sha256"] = digest
+        if phase == stage:
+            return dict(result, status=phase.upper() + "_MATCHED")
+        if not final:
+            require(before == digest, "missing or changed before evidence; repeat the preflight")
+
+
+def checkpoint(path, expected, stage, *, before=None, required_ids=None):
+    require(expected, "supply the saved plan digest")
+    plan, digest = load_plan(path, expected, required_ids)
+    return _early_files(plan, path, digest, stage, before)
+
+
 def verify(path, expected, evidence, root=None, *, text_reader=None, required_ids=None):
     require(isinstance(expected, str) and expected, "supply the pre-execution digest")
     plan, digest = load_plan(path, expected, required_ids)
     root = Path(root or Path(path).parent).resolve(strict=True)
     proof = parse(Path(evidence).read_bytes())
-    fields(proof, ("goals_sha256", "probe_result", "results"))
+    required = ("goals_sha256", "probe_result", "results")
+    fields(proof, required + (("sample_sha256",) if "start" in plan else ()))
     require(proof["goals_sha256"] == digest, "evidence belongs to another plan")
     text(proof["probe_result"], "probe_result")
     targets, results = indexed(plan["requirements"]), indexed(proof["results"])
     require(targets.keys() == results.keys(),
             f"unmatched IDs: {sorted(targets.keys() ^ results.keys())}")
+    if "start" in plan:
+        exclude = {Path(evidence).resolve(), *((root / row["file"]).resolve() for row in targets.values())}
+        early = _early_files(plan, path, digest, "sample", final=True, exclude=exclude)
+        require(proof["sample_sha256"] == early["sample_sha256"],
+                "sample evidence changed; repeat the affected checks")
     # Multiple checks of one file must observe the same bytes.
     artifacts = {}
     automatic = []
@@ -119,10 +212,7 @@ def verify(path, expected, evidence, root=None, *, text_reader=None, required_id
         raw, actual = artifacts[file]
         require(raw or target.get("exact_text") == "", f"{name}: empty artifact")
         require(row["sha256"] == actual, f"{name}: artifact changed, repeat verification")
-        if "json_equal" in target:
-            require(canonical(parse(raw)) == canonical(target["json_equal"]), f"{name}: JSON mismatch")
-        if "exact_text" in target:
-            require(raw.decode("utf-8") == target["exact_text"], f"{name}: exact text mismatch")
+        compare_content(name, target, raw)
         if "contains" in target:
             value = text_reader(raw, row) if text_reader else raw.decode("utf-8-sig")
             require(all(s in value for s in target["contains"]), f"{name}: required text missing")
@@ -138,11 +228,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
     plan = modes.add_parser("plan")
+    before = modes.add_parser("before", help="Check the actual proposed route before any affected action")
+    sample = modes.add_parser("sample", help="Check a bounded trial before scaling")
     check = modes.add_parser("verify")
-    for command in (plan, check):
+    for command in (plan, before, sample, check):
         command.add_argument("goals", type=Path)
         command.add_argument("--require-id", action="append", help="Required ID from independent review, repeat as needed")
-    check.add_argument("--expect", required=True)
+    for command in (before, sample, check):
+        command.add_argument("--expect", required=True)
+    sample.add_argument("--before", required=True, help="before_sha256 retained at preflight")
     check.add_argument("--evidence", type=Path, required=True)
     check.add_argument("--root", type=Path)
     args = parser.parse_args()
@@ -150,6 +244,9 @@ def main():
         if args.mode == "plan":
             _, digest = load_plan(args.goals, required_ids=args.require_id)
             result = {"status": "PLANNED", "goals_sha256": digest}
+        elif args.mode in ("before", "sample"):
+            result = checkpoint(args.goals, args.expect, args.mode,
+                                before=getattr(args, "before", None), required_ids=args.require_id)
         else:
             result = verify(args.goals, args.expect, args.evidence, args.root, required_ids=args.require_id)
     except (OSError, ValueError, TypeError, RuntimeError) as error:

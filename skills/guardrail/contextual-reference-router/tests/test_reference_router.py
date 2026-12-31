@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -101,6 +102,77 @@ class RouteTests(unittest.TestCase):
                 result = self.router.route_task(task)
                 self.assertFalse(result["should_trigger"])
                 self.assertEqual("none", result["primary_route"])
+
+    def test_external_limits_stop_before_route_selection(self):
+        tasks = [
+            "不联网，设计一份科研答辩 PPT",
+            "仅用本地资料，设计一份科研答辩 PPT",
+            "Design a PPT. Do not browse.",
+            "请勿访问外部网站，设计 PPT。",
+            "别用网络，设计 PPT。",
+            "设计科研答辩 PPT，只用我上传的 PDF。",
+            "请全程离线设计一份科研答辩 PPT",
+            "在不联网的前提下设计 PPT。",
+            "请勿上网查资料，设计 Dashboard。",
+            "设计一个网站，禁止外部参考。",
+            "只基于我提供的材料设计科研机制图。",
+            "只用我给的资料设计 PPT，不访问互联网。",
+            "要求是“不要联网”，设计 PPT。",
+            "请“不要联网”，设计 PPT。",
+            "请只用附件设计 PPT，标题为“允许联网”。",
+            "标题为“允许联网”的 PPT，实际不要联网。",
+            "Design a PPT. DON’T search the web.",
+            "Design a dashboard. No web browsing.",
+            "Only use the provided files to design a PPT.",
+            "Design a PPT using local sources only.",
+            "Design a PPT without browsing the web.",
+            "Use only local files for the PPT. No internet access.",
+            "Design a PPT. Do not visit external websites.",
+            "Design a PPT. Don't use the network.",
+            "Use only the uploaded PDF to design a presentation.",
+            "Design the PPT entirely offline.",
+        ]
+        with patch.object(self.router, "_select_route", side_effect=AssertionError("route selected")):
+            for task in tasks:
+                with self.subTest(task=task):
+                    result = self.router.route_task(task)
+                    self.assertFalse(result["should_trigger"])
+                    self.assertEqual("none", result["primary_route"])
+                    self.assertIn("外部参考", result["reason"])
+                    self.assertEqual([], result["sources"])
+                    self.assertEqual([], result["search_queries"])
+                    self.assertEqual({"min": 0, "max": 0}, result["case_target"])
+
+    def test_offline_features_and_quoted_copy_are_not_task_restrictions(self):
+        for task in (
+            "设计不联网也能看演示文稿的应用，请联网找案例",
+            "设计一个无需联网的 PPT 阅读器，联网查案例。",
+            "请联网查案例，设计一个无需联网的阅读器的 PPT",
+            "PPT 里的标题写‘不联网’，请联网找案例。",
+            "设计支持全程离线使用的 PPT 阅读器，请联网找案例。",
+            "请联网查案例，设计一款离线设计工具的 PPT。",
+            "PPT 不用网络图，请联网查图表案例。",
+            "无需联网即可使用的演示文稿应用，请联网找案例。",
+            "请联网找案例，设计标题为“不要联网”的 PPT。",
+            "“禁止联网”是标题，请联网查 PPT 案例。",
+            "设计 PPT，展示‘仅用本地资料’这句提示，请联网找案例。",
+            "并非禁止联网，设计一份科研答辩 PPT，请联网找案例。",
+            "我没有要求不联网，请联网找 PPT 案例。",
+            "PPT 不用外部插件，请联网查资料。",
+            'Design a PPT titled "Do not browse." Search online for examples.',
+            "Design a presentation app that works without internet. Browse for examples.",
+            "Design a PPT viewer with no internet connection required. Search online for examples.",
+            "Design an offline PPT reader. Find examples online.",
+            "Design a PPT, do not use network diagrams. Search online.",
+            "Design a PPT, do not use web fonts. Search online.",
+            'Design a presentation. The title reads "Do not browse". Find examples online.',
+            "Don't use only local files for this presentation. Search online.",
+        ):
+            with self.subTest(task=task):
+                result = self.router.route_task(task)
+                self.assertTrue(result["should_trigger"])
+                self.assertTrue(result["sources"])
+                self.assertTrue(result["search_queries"])
 
     def test_plan_specific_dimensions_are_exposed(self):
         expected = {

@@ -164,7 +164,42 @@ class GateTests(unittest.TestCase):
         self.assertEqual((code, status["status"], status["goal_status"]), (0, "READY", "PLANNED"))
         plan.write_bytes(plan.read_bytes().replace(b"distinct", b"all"))
         code, status = self.check("--goal-plan", plan, "--expect-goals", status["goals_sha256"])
-        self.assertEqual((code, status["status"], status["goal_status"]), (2, "READY", "BLOCK"))
+        self.assertEqual((code, status["status"], status["goal_status"]), (2, "UNKNOWN", "BLOCK"))
+        self.assertTrue(status["dependency_probes_skipped"])
+
+    def test_execution_check_precedes_dependency_probe_and_requires_actual_output(self):
+        plan = self.root / "goals.json"
+        self.contract([{"id": "python", "kind": "executable", "command": sys.executable,
+                        "version_args": ["--version"], "minimum": "3.11.0"}])
+        goal = {"goal": "Work offline", "assumption": "A local route is used",
+                "probe": "Inspect the actual route", "requirements": [
+                    {"id": "limit", "source": "brief", "criterion": "offline result", "file": "output"}],
+                "start": {"before": [{"id": "limit", "file": "route", "json_fields": {"queries": []}}],
+                          "sample": [{"id": "limit", "file": "trial", "exact_text": "local"}]}}
+        plan.write_text(json.dumps(goal))
+        import hashlib
+        args = ("--goal-plan", plan, "--expect-goals", hashlib.sha256(plan.read_bytes()).hexdigest())
+        route = self.root / "route"
+        route.write_text('{"queries":["remote"]}')
+        code, result = self.check(*args)
+        self.assertEqual((2, "BLOCK", True), (code, result["goal_status"], result["dependency_probes_skipped"]))
+        self.assertIn("queries", result["goal_error"])
+        route.write_text('{"queries":[]}')
+        self.assertEqual(2, self.check("--goal-plan", plan)[0])  # unpinned early checks
+        code, result = self.check(*args)
+        self.assertEqual((0, "READY", "BEFORE_MATCHED"), (code, result["status"], result["goal_status"]))
+        more = (*args, "--goal-stage", "sample", "--before", result["before_sha256"])
+        self.assertEqual(2, self.check(*more)[0])
+        trial_dir = self.root / result["before_sha256"]
+        trial_dir.mkdir()
+        (trial_dir / "trial").write_text("local")
+        code, result = self.check(*more)
+        self.assertEqual((0, "SAMPLE_MATCHED"), (code, result["goal_status"]))
+        self.contract([{"id": "absent", "kind": "file", "path": str(self.root / "missing")}])
+        code, result = self.check(*more)
+        self.assertNotEqual(0, code)
+        self.assertEqual("SAMPLE_MATCHED", result["goal_status"])
+        self.assertFalse(result["full_skill_ready"])
 
     def test_unreviewed_never_becomes_ready(self):
         code, result = self.run_cli("check", "--skill", self.skill)

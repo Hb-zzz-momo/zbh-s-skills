@@ -144,9 +144,65 @@ NEGATIVE_PATTERNS = (
 )
 
 EXPLICIT_SKIP_PATTERNS = (
-    "不要联网", "禁止联网", "不参考外部", "跳过外部参考", "不要探索新风格",
+    "跳过外部参考", "不要探索新风格",
     "严格按照参考图做局部修改", "严格按参考图局部修改",
 )
+
+QUOTED = re.compile(r"""“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|"[^"]*"|(?<![a-z])'[^']*'(?![a-z])|`[^`]*`""", re.I)
+EN_MATERIALS = (
+    r"(?:the |my )?(?:local|provided|supplied|attached|uploaded) "
+    r"(?:files?|documents?|materials?|sources?|data|references?|pdfs?)"
+)
+EXTERNAL_LIMIT = re.compile(
+    r"禁网|全程离线|离线(?:完成|处理|制作|设计|生成)(?!工具|软件|应用|功能)"
+    r"|(?:不(?:要|能|可|许|准|得|必|用|需要|允许)?|勿|别|禁止|严禁|无需)\s*(?:进行)?"
+    r"(?:联网|上网|在线(?:搜索|检索)|参考外部"
+    r"|(?:访问|使用|用|打开|搜)(?:外网|互联网|网络(?!图|拓扑|架构|安全)|(?:外部)?网站)"
+    r"|(?:使用|用|查找|搜索|检索)?外部(?:资料|材料|参考|来源|网站|案例|检索|搜索))"
+    r"|(?:只|仅)(?:能|准|允许)?(?:使用|用|依据|根据|基于|参考|看|限于?)?\s*"
+    r"(?:附件|(?:本地|已有|现有|给定|所给|(?:我|用户)?(?:提供|上传|给出?))的?\s*"
+    r"(?:资料|材料|文件|附件|内容|数据|图片|文档|pdf|pptx?|docx?))"
+    r"|\b(?:do not|don['’]t|never) (?:browse(?! local)|go online|search (?:online|the web)"
+    r"|(?:use|access|visit) (?:the )?(?:internet|network(?! (?:diagrams?|graphs?|maps?|topology)\b)"
+    r"|web(?! fonts?\b)|(?:online|external) (?:sources|(?:web)?sites)))\b"
+    r"|\b(?:no|without) (?:browsing|(?:web|online) (?:browsing|search(?:es)?|research)"
+    r"|(?:online|external) (?:sources|references|(?:web)?sites)|(?:internet|network)(?: access)?)\b"
+    rf"|\b(?:(?:only use|use only|using only) {EN_MATERIALS}|{EN_MATERIALS} only)\b"
+    r"|\b(?:work|stay|entirely|strictly) offline\b"
+    r"|(?:^|[.,;。；，])\s*(?:local|offline) only\b",
+    re.I,
+)
+
+
+def _skip_external_references(task: str) -> bool:
+    # Only exclude quoted copy; quotes can also emphasize a real instruction.
+    def omit_copy(match: re.Match) -> str:
+        prefix = task[:match.start()].rstrip(" ：:")
+        if re.search(r"(?:标题|文案|主题|关于|题为|展示|写上|引文|按钮|字样|\b(?:titled?|label|quote|text))"
+                     r"(?:是|为|写[着成为]?|设为|改为| is| reads| says)?$", prefix, re.I):
+            return " "
+        if re.match(r"\s*(?:为题|这句|这段|这几个字|[是的为](?:标题|文案|主题|字样)|is a (?:title|label|quote))", task[match.end():], re.I):
+            return " "
+        return match[0]
+
+    instructions = " ".join(QUOTED.sub(omit_copy, task).lower().split())
+    for limit in EXTERNAL_LIMIT.finditer(instructions):
+        before = instructions[:limit.start()].rstrip()
+        if re.search(r"(?:并非|不是|没有?|不|无需)(?:要求|让你|说)?$|\b(?:not|don['’]t)$", before):
+            continue
+        # A viewer that works offline does not restrict the designer's research.
+        after = instructions[limit.end():].lstrip()
+        if limit[0].endswith(("联网", "上网", "离线")):
+            if before.endswith("支持") or re.match(
+                r"也[能可]|可以|就能|即可|模式|时|的\s*(?:应用|产品|软件|工具|功能|模式|阅读器|播放器|查看器|ppt|演示文稿)", after
+            ):
+                continue
+        if limit[0].endswith("offline") and re.search(r"\b(?:can|that|an)$", before):
+            continue
+        if before.endswith(("works", "needs", "requires")) or after.startswith(("required", "connection required")):
+            continue
+        return True
+    return _contains(instructions, EXPLICIT_SKIP_PATTERNS)
 
 
 def _contains(text: str, words: tuple[str, ...]) -> bool:
@@ -155,8 +211,6 @@ def _contains(text: str, words: tuple[str, ...]) -> bool:
 
 
 def _select_route(task: str) -> str:
-    if _contains(task, EXPLICIT_SKIP_PATTERNS):
-        return "none"
     is_bugfix = _contains(task, ("修复", "排查", "debug", "fix")) and _contains(task, ("bug", "报错", "故障", "加载失败", "运行错误"))
     has_design_intent = _contains(task, ("设计", "视觉", "布局", "交互", "体验", "样式", "信息层级", "状态设计"))
     if is_bugfix and not has_design_intent:
@@ -206,9 +260,10 @@ def _select_route(task: str) -> str:
 
 def route_task(task: str) -> dict[str, Any]:
     task = task.strip()
-    route = _select_route(task)
+    skip = _skip_external_references(task)
+    route = "none" if skip else _select_route(task)
     if route == "none":
-        reason = "普通代码报错修复、纯文本或非设计任务不触发参考路由。"
+        reason = "按用户限制跳过外部参考，仅使用允许的材料。" if skip else "普通代码报错修复、纯文本或非设计任务不触发参考路由。"
         return {
             "should_trigger": False,
             "primary_route": "none",

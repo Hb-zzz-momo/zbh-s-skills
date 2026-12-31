@@ -25,8 +25,13 @@ class WorkflowIntegrationTests(unittest.TestCase):
 
     def test_ppt_gate_precedes_visual_system(self):
         text = read("presentation/ppt-workflow-orchestrator-zh/SKILL.md")
-        self.assertIn("contextual-reference-router:gate:v1:start", text)
-        self.assertLess(text.index("contextual-reference-router:gate:v1:start"), text.index("## Phase 5：三页纵向切片"))
+        start = "contextual-reference-router:gate:v1:start"
+        end = "contextual-reference-router:gate:v1:end"
+        self.assertRegex(text, r"(?m)^## Phase 5：(?:三页|风险驱动)纵向切片$")
+        self.assert_between(text, end, start, "## Phase 5：")
+        gate = text[text.index(start):text.index(end)]
+        self.assertIn("Evidence 通过后、Narrative 前", gate)
+        self.assertIn("Narrative 通过后、Visual System 前", gate)
         self.assertIn("事实来源仍归 `info-evidence-chain-zh`", text)
         self.assertIn("ppt-reference-library-zh", text)
         self.assertIn("新建或重设计 PPT", text)

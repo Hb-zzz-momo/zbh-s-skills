@@ -38,6 +38,107 @@ class GoalTests(unittest.TestCase):
         self.proof.write_text(json.dumps(self.report), encoding="utf-8")
         return verify(self.plan, self.digest, self.proof)
 
+    def staged(self):
+        self.route = self.root / "route.json"
+        self.sample = self.root / "sample.json"
+        self.goal["start"] = {
+            "before": [{"id": "output", "file": self.route.name,
+                        "json_fields": {"external": False, "queries": []}}],
+            "sample": [{"id": "output", "file": self.sample.name, "json_equal": {"share": 0.75}}],
+        }
+        self.freeze(json_equal={"share": 0.60})
+        self.route.write_text('{"external":false,"queries":[],"source":"local"}')
+        self.sample = self.root / self.run_stage("before")["before_sha256"] / self.sample.name
+        self.sample.parent.mkdir()
+        self.sample.write_text('{"share":0.75}')
+
+    def run_stage(self, stage, before=None):
+        from goal_check import checkpoint
+        return checkpoint(self.plan, self.digest, stage, before=before)
+
+    def test_wrong_route_stops_before_any_sample_or_batch(self):
+        self.staged()
+        self.sample.unlink()
+        for actual in ['{"external":true,"queries":[]}', '{"external":0,"queries":[]}',
+                       '{"external":false,"queries":["remote"]}', '{"external":false}',
+                       '{"external":true,"external":false,"queries":[]}']:
+            self.route.write_text(actual)
+            with self.subTest(actual=actual), self.assertRaises(ValueError):
+                self.run_stage("before")
+        self.route.write_text('{"external":false,"queries":[]}')
+        before = self.run_stage("before")["before_sha256"]
+        with self.assertRaisesRegex(ValueError, "sample"):
+            self.run_stage("sample", before)
+
+    def test_sample_cannot_be_skipped_and_does_not_certify_delivery(self):
+        self.staged()
+        self.record('{"share":0.60}')
+        with self.assertRaisesRegex(ValueError, "sample_sha256"):
+            self.check()
+        with self.assertRaisesRegex(ValueError, "before"):
+            self.run_stage("sample")
+        initial = self.run_stage("before")
+        self.assertEqual(initial["status"], "BEFORE_MATCHED")
+        self.sample.write_text('{"share":1.0}')
+        with self.assertRaisesRegex(ValueError, "JSON mismatch"):
+            self.run_stage("sample", initial["before_sha256"])
+        self.sample.write_text('{"share":0.75}')
+        tested = self.run_stage("sample", initial["before_sha256"])
+        self.assertEqual(tested["status"], "SAMPLE_MATCHED")
+        self.record('{"share":0.75}')
+        self.report["sample_sha256"] = tested["sample_sha256"]
+        with self.assertRaisesRegex(ValueError, "JSON mismatch"):
+            self.check()
+        self.record('{"share":0.60}')
+        self.report["sample_sha256"] = tested["sample_sha256"]
+        self.assertEqual(self.check()["status"], "EVIDENCE_MATCHED")
+        self.sample.write_text('{"share":1.0}')
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_changed_execution_path_requires_a_new_sample(self):
+        self.staged()
+        first = self.run_stage("before")["before_sha256"]
+        passed = self.run_stage("sample", first)
+        self.route.write_text('{"external":false,"queries":[],"source":"other"}')
+        with self.assertRaisesRegex(ValueError, "before"):
+            self.run_stage("sample", first)
+        second = self.run_stage("before")["before_sha256"]
+        with self.assertRaisesRegex(ValueError, "sample"):
+            self.run_stage("sample", second)
+        new_sample = self.root / second / self.sample.name
+        new_sample.parent.mkdir()
+        new_sample.write_text('{"share":0.75}')
+        self.assertEqual(self.run_stage("sample", second)["status"], "SAMPLE_MATCHED")
+        self.record('{"share":0.60}')
+        self.report["sample_sha256"] = passed["sample_sha256"]
+        with self.assertRaisesRegex(ValueError, "sample"):
+            self.check()
+
+    def test_status_alone_is_not_an_observation(self):
+        self.staged()
+        for check in [{"exact_text": "PASS"}, {"json_equal": "通过"}, {"json_fields": {"status": "PASS"}},
+                      {"json_equal": {"ok": True}}, {"json_equal": None}]:
+            self.goal["start"]["sample"] = [dict(id="output", file="trial", **check)]
+            with self.subTest(check=check), self.assertRaises(ValueError):
+                self.freeze()
+
+    def test_legacy_plan_has_no_implicit_early_result(self):
+        self.freeze()
+        with self.assertRaises(ValueError):
+            self.run_stage("before")
+
+    def test_early_proof_needs_a_real_check_and_a_distinct_path(self):
+        self.staged()
+        item = self.goal["start"]["sample"][0]
+        for row in [{"id": "output", "file": "sample.json"},
+                    dict(item, file="../other"), dict(item, file=self.route.name),
+                    dict(item, file="result"), dict(item, id="unrelated"),
+                    dict(item, json_fields={})]:
+            self.goal["start"]["sample"] = [row]
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                self.freeze()
+
     def test_code_behavior_including_boundary(self):
         self.freeze(json_equal=[0, 1, 1])
         for impl, expected in [(lambda x: x > 0, False), (lambda x: x >= 0, True)]:
