@@ -6,6 +6,10 @@ metadata:
 ---
 # 学术论文写作与内容验收
 
+<!-- reader-20270101 -->
+**试行**　北京时间 2027-01-01 23:40 起至 2027-01-11 23:40 前，直调、续做与复核同限，叫停即止，期外沿用原规则。先想“读者应该如何理解这个问题”，按[《读者先要弄懂什么》](../../learning/knowledge-digest-zh/references/beginner-documents.md#读者先要弄懂什么)组织和复核。让读者能从研究问题沿方法、证据理解论断及其边界。按研究类型和指定结构写，保留引文与披露。不得为通俗增造案例、改动数据或弱化限定。
+<!-- /reader-20270101 -->
+
 <!-- project-structure-architect:gate:v1:start -->
 ## Project structure gate / 文件树结构门禁
 

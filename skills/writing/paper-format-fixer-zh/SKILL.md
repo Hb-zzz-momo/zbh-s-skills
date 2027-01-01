@@ -4,6 +4,10 @@ description: "论文 Word 排版与格式验收：依据学校或期刊模板审
 ---
 # 论文排版与格式验收
 
+<!-- reader-20270101 -->
+**试行**　北京时间 2027-01-01 23:40 起至 2027-01-11 23:40 前，直调、续做与复核同限，叫停即止，期外沿用原规则。先想“读者应该如何理解这个问题”，按[《读者先要弄懂什么》](../../learning/knowledge-digest-zh/references/beginner-documents.md#读者先要弄懂什么)组织和复核。只排版时守住原文与模板，按阅读顺序核标题、图表与正文指代。解释问题只说位置、影响和必要修法，无权改写就不动论证。
+<!-- /reader-20270101 -->
+
 <!-- project-structure-architect:gate:v1:start -->
 ## Project structure gate / 文件树结构门禁
 

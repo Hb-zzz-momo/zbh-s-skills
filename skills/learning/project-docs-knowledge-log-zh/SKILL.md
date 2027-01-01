@@ -4,6 +4,10 @@ description: '项目 docs 知识点沉淀技能：在完成有复用价值的项
 ---
 
 # 项目 docs 知识点沉淀
+
+<!-- reader-20270101 -->
+**试行**　北京时间 2027-01-01 23:40 起至 2027-01-11 23:40 前，直调、续做与复核同限，叫停即止，期外沿用原规则。先想“读者应该如何理解这个问题”，按[《读者先要弄懂什么》](../knowledge-digest-zh/references/beginner-documents.md#读者先要弄懂什么)组织和复核。先写清这个知识点与本项目的联系。试行中下方模板按需裁剪，概念直讲，难点才举例。没有操作或选择就省去相应段落。仍保留知识来源和真实使用条件。
+<!-- /reader-20270101 -->
 <!-- project-structure-architect:gate:v1:start -->
 ## Project structure gate / 文件树结构门禁
 

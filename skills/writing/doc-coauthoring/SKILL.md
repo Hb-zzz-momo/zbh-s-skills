@@ -5,6 +5,10 @@ description: Guide users through a structured workflow for creating, editing, or
 
 # Doc Co-Authoring Workflow
 
+<!-- reader-20270101 -->
+**试行**　北京时间 2027-01-01 23:40 起至 2027-01-11 23:40 前，直调、续做与复核同限，叫停即止，期外沿用原规则。先想“读者应该如何理解这个问题”，按[《读者先要弄懂什么》](../../learning/knowledge-digest-zh/references/beginner-documents.md#读者先要弄懂什么)组织和复核。Explain a concept through its parts and how they interact. Lead with the requested detail for a lookup. Use the decision tests below only for an actual choice. Keep the required form and sign-off. Check each action and timing against the brief. Omit unstated prerequisites. Skip scripted offers, fixed counts of questions or options and stage announcements unless requested. Test the reader’s actual task with the draft. A review can expose ambiguity but cannot certify the user’s experience.
+<!-- /reader-20270101 -->
+
 This skill provides a structured workflow for guiding users through collaborative document creation. Act as an active guide, walking users through three stages: Context Gathering, Refinement & Structure, and Reader Testing.
 
 ## Route by Content and Audience
